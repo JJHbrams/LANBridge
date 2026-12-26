@@ -1,0 +1,213 @@
+package io.lanbridge;
+
+import java.io.*;
+import java.net.*;
+import java.nio.charset.StandardCharsets;
+import java.security.*;
+import java.util.*;
+import java.util.concurrent.*;
+
+/** Deliberately narrow, read-only HTTP/1.1 server. No outbound connections. */
+public final class BridgeServer implements Closeable {
+ public interface Store {
+  Entry root() throws IOException;
+  List<Entry> list(Entry dir) throws IOException;
+  FileHandle open(Entry entry) throws IOException;
+ }
+ public interface FileHandle extends Closeable {
+  long length() throws IOException;
+  void seek(long offset) throws IOException;
+  int read(byte[] b,int off,int len) throws IOException;
+ }
+ public static final class Entry {
+  public final String key,name,mime; public final boolean dir; public final long size;
+  public Entry(String key,String name,String mime,boolean dir,long size) {
+   this.key=key; this.name=name; this.mime=mime; this.dir=dir; this.size=size;
+  }
+ }
+ private final Store store;
+ private final InetAddress ip;
+ private final int prefix;
+ private final ServerSocket listener;
+ private final String host;
+ private final String token=secret(16);
+ private final Set<Socket> sockets=Collections.synchronizedSet(new HashSet<>());
+ private final ExecutorService pool=new ThreadPoolExecutor(4,8,30,TimeUnit.SECONDS,new ArrayBlockingQueue<>(12));
+ private final Map<String,Entry> entries=new HashMap<>();
+ private final Map<String,String> ids=new HashMap<>();
+ private final Map<String,String> sessions=new HashMap<>();
+ private final Map<String,Attempt> attempts=new HashMap<>();
+ private volatile boolean closed;
+ private static class Attempt { int count; long time=System.currentTimeMillis(); }
+ private static String secret(int n) {
+  byte[] b=new byte[n];new SecureRandom().nextBytes(b);
+  StringBuilder s=new StringBuilder();for(byte v:b)s.append(String.format(Locale.ROOT,"%02x",v&255));return s.toString();
+ }
+ public BridgeServer(Store store,InetAddress ip,int prefix,int port) throws IOException {
+  this.store=store;this.ip=ip;this.prefix=prefix;
+  if(!(ip instanceof Inet4Address)||prefix<1||prefix>32)throw new IOException("IPv4 subnet required");
+  listener=new ServerSocket();listener.setReuseAddress(true);listener.bind(new InetSocketAddress(ip,port),16);
+  host=ip.getHostAddress()+":"+listener.getLocalPort();
+  Thread thread=new Thread(this::accept,"LANBridge-listener");thread.setDaemon(true);thread.start();
+ }
+ public String url(){return "http://"+host+"/";}
+ public String token(){return token;}
+ public boolean isClosed(){return closed;}
+ static boolean sameSubnet(InetAddress a,InetAddress b,int prefix){
+  byte[] x=a.getAddress(),y=b.getAddress();if(x.length!=4||y.length!=4)return false;
+  for(int i=0;i<prefix;i++) if(((x[i/8]^y[i/8])&(128>>(i%8)))!=0)return false;
+  return true;
+ }
+ private void accept(){
+  while(!closed)try{
+   Socket s=listener.accept();
+   if(!sameSubnet(ip,s.getInetAddress(),prefix)){s.close();continue;}
+   sockets.add(s);
+   try{pool.execute(()->serve(s));}catch(RejectedExecutionException e){sockets.remove(s);s.close();}
+  }catch(IOException e){if(!closed)close();break;}
+ }
+ @Override public void close(){
+  closed=true;try{listener.close();}catch(IOException ignored){}
+  synchronized(sockets){for(Socket s:sockets)try{s.close();}catch(IOException ignored){}sockets.clear();}
+  pool.shutdownNow();synchronized(this){sessions.clear();entries.clear();ids.clear();attempts.clear();}
+ }
+ private synchronized String register(Entry e) throws IOException {
+  String known=ids.get(e.key);
+  if(known!=null){entries.put(known,e);return known;}
+  if(entries.size()>=20000)throw new IOException("Folder index limit reached. Share a smaller folder.");
+  String id=secret(12);ids.put(e.key,id);entries.put(id,e);return id;
+ }
+ private synchronized Entry lookup(String id){return entries.get(id);}
+ private synchronized boolean authorized(String cookies,String remote){
+  if(cookies==null)return false;
+  for(String part:cookies.split(";")){String p=part.trim();if(p.startsWith("lb=")&&remote.equals(sessions.get(p.substring(3))))return true;}
+  return false;
+ }
+ private synchronized String authenticate(String code,String remote){
+  long now=System.currentTimeMillis();
+  attempts.entrySet().removeIf(e->now-e.getValue().time>60000);
+  if(attempts.size()>128&&!attempts.containsKey(remote))return null;
+  Attempt a=attempts.computeIfAbsent(remote,k->new Attempt());
+  if(++a.count>8)return null;
+  if(!MessageDigest.isEqual(token.getBytes(StandardCharsets.US_ASCII),code.getBytes(StandardCharsets.US_ASCII)))return null;
+  attempts.remove(remote);sessions.values().removeIf(remote::equals);
+  if(sessions.size()>=32)return null;
+  String session=secret(24);sessions.put(session,remote);return session;
+ }
+ static final class Bad extends IOException { final int code; Bad(int code){this.code=code;} }
+ static String line(InputStream in,int max) throws IOException{
+  ByteArrayOutputStream b=new ByteArrayOutputStream();
+  while(b.size()<=max){int c=in.read();if(c<0)throw new EOFException();if(c=='\r'){if(in.read()!='\n')throw new Bad(400);return b.toString("ISO-8859-1");}if(c=='\n'||c==0||c<32&&c!='\t')throw new Bad(400);b.write(c);}
+  throw new Bad(431);
+ }
+ static final class Request {
+  String method,path; Map<String,String> headers=new HashMap<>();
+  static Request read(InputStream in)throws IOException{
+   Request r=new Request();String[] p=line(in,4096).split(" ",-1);
+   if(p.length!=3||!p[2].equals("HTTP/1.1")||!p[1].startsWith("/")||p[1].contains("#"))throw new Bad(400);
+   r.method=p[0];r.path=p[1];int total=0;
+   for(int i=0;i<40;i++){String l=line(in,4096);total+=l.length();if(total>16384)throw new Bad(431);
+    if(l.isEmpty()){if(r.headers.containsKey("transfer-encoding"))throw new Bad(400);return r;}
+    int colon=l.indexOf(':');if(colon<=0)throw new Bad(400);
+    String k=l.substring(0,colon).toLowerCase(Locale.ROOT);if(!k.matches("[a-z0-9-]+")||r.headers.put(k,l.substring(colon+1).trim())!=null)throw new Bad(400);
+   }
+   throw new Bad(431);
+  }
+ }
+ static String esc(String s){if(s==null)return "";return s.replace("&","&amp;").replace("<","&lt;").replace(">","&gt;").replace("\"","&quot;").replace("'","&#39;");}
+ private static String page(String title,String main){
+  return "<!doctype html><html lang=ko><head><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>"+esc(title)+" · LAN Bridge</title><style>"
+   +"*{box-sizing:border-box}body{margin:0;background:#eff5f2;color:#123c3e;font:16px system-ui,sans-serif}header{background:#143f45;color:white;padding:22px 6vw;font-size:20px;font-weight:700}main{max-width:1000px;margin:24px auto;padding:0 18px}h1{font-size:26px}a{color:#115d59;text-decoration:none}a:hover{text-decoration:underline}.sub{color:#47706c}.panel,.row{background:white;padding:16px;border:1px solid #d6e4df;border-radius:12px;margin:9px 0}.row{display:flex;gap:10px;align-items:center;justify-content:space-between}.name{flex:1;overflow-wrap:anywhere;font-weight:600}.action{font-size:14px;padding:8px;background:#e3f1eb;border-radius:7px}button,input{font:inherit;padding:12px;margin:5px 0;border-radius:8px;border:1px solid #b1ccc3}button{background:#143f45;color:white;border:0}input{width:100%}video,img{max-width:100%;max-height:75vh}audio{width:100%}footer{margin-top:20px;color:#47706c;font-size:13px}</style></head><body><header>LAN BRIDGE &nbsp;·&nbsp; LOCAL ONLY</header><main>"+main+"<footer>읽기 전용 · 동일한 신뢰 가능한 로컬 네트워크에서만 사용</footer></main></body></html>";
+ }
+ private static String login(String message){return page("연결","<h1>기기 연결</h1><div class=panel><p>"+esc(message)+"</p><form method=post action=/login><label for=c>폰에 표시된 연결 코드</label><input id=c name=code type=password autocomplete=off maxlength=32 required><button>연결하기</button></form></div>");}
+ static String reason(int code){switch(code){case 200:return "OK";case 206:return "Partial Content";case 303:return "See Other";case 400:return "Bad Request";case 403:return "Forbidden";case 404:return "Not Found";case 405:return "Method Not Allowed";case 416:return "Range Not Satisfiable";case 431:return "Request Header Fields Too Large";case 500:return "Internal Server Error";default:return "Error";}}
+ static void headers(OutputStream out,int code,String type,long len,String extra)throws IOException{
+  String s="HTTP/1.1 "+code+" "+reason(code)+"\r\nContent-Type: "+type+"\r\nContent-Length: "+len+"\r\nConnection: close\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\nReferrer-Policy: no-referrer\r\nContent-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; media-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'\r\n"+extra+"\r\n";
+  out.write(s.getBytes(StandardCharsets.ISO_8859_1));
+ }
+ static void html(OutputStream out,int status,String content,boolean head,String extra)throws IOException{
+  byte[] data=content.getBytes(StandardCharsets.UTF_8);headers(out,status,"text/html; charset=utf-8",data.length,extra);if(!head)out.write(data);out.flush();
+ }
+ private void serve(Socket s){
+  try(Socket ignored=s){
+   s.setSoTimeout(8000);InputStream in=new BufferedInputStream(s.getInputStream());OutputStream out=new BufferedOutputStream(s.getOutputStream());
+   Request r;
+   try{r=Request.read(in);}catch(Bad e){html(out,e.code,"Invalid request",false,"");return;}
+   boolean head=r.method.equals("HEAD"),get=r.method.equals("GET")||head;
+   if(!host.equals(r.headers.get("host"))){html(out,403,"Invalid host",head,"");return;}
+   String remote=s.getInetAddress().getHostAddress();
+   if(r.method.equals("POST")&&r.path.equals("/login")){
+    String origin=r.headers.get("origin");
+    if(origin!=null&&!origin.equals("http://"+host)){html(out,403,"Forbidden",false,"");return;}
+    if(!"application/x-www-form-urlencoded".equals(r.headers.get("content-type"))){html(out,400,"Invalid form",false,"");return;}
+    int n;try{n=Integer.parseInt(r.headers.getOrDefault("content-length","0"));}catch(NumberFormatException e){n=-1;}
+    if(n<1||n>100){html(out,400,"Invalid form",false,"");return;}
+    byte[] b=new byte[n];new DataInputStream(in).readFully(b);
+    String form=new String(b,StandardCharsets.US_ASCII);
+    String session=form.matches("code=[a-f0-9]{32}")?authenticate(form.substring(5),remote):null;
+    if(session==null){html(out,403,login("코드가 틀렸거나 연결 제한에 도달했습니다. 잠시 후 다시 시도하세요."),false,"");return;}
+    html(out,303,"Connected",false,"Location: /\r\nSet-Cookie: lb="+session+"; HttpOnly; SameSite=Strict; Path=/\r\n");return;
+   }
+   if(!get){html(out,405,"Read only",head,"Allow: GET, HEAD, POST\r\n");return;}
+   if(!authorized(r.headers.get("cookie"),remote)){html(out,403,login("공유 기기에서 생성한 일회 세션 코드를 입력해 주세요."),head,"");return;}
+   try {
+    if(r.path.equals("/")){directory(out,store.root(),head);return;}
+    if(r.path.matches("/browse/[a-f0-9]{24}")||r.path.matches("/view/[a-f0-9]{24}")||r.path.matches("/file/[a-f0-9]{24}")||r.path.matches("/download/[a-f0-9]{24}")){
+     String[] p=r.path.split("/");Entry e=lookup(p[2]);if(e==null){html(out,404,"Not found",head,"");return;}
+     if(p[1].equals("browse")&&e.dir){directory(out,e,head);return;}
+     if(p[1].equals("view")&&!e.dir){viewer(out,e,p[2],head);return;}
+     if((p[1].equals("file")||p[1].equals("download"))&&!e.dir){deliver(out,e,p[1].equals("download"),r.headers.get("range"),head);return;}
+    }
+   }catch(FileNotFoundException e){html(out,404,"File unavailable",head,"");return;}
+   html(out,404,"Not found",head,"");
+  }catch(IOException|RuntimeException ignored){}finally{sockets.remove(s);}
+ }
+ private void directory(OutputStream out,Entry dir,boolean head)throws IOException{
+  List<Entry> children=store.list(dir);
+  children.sort(Comparator.comparing((Entry e)->!e.dir).thenComparing(e->e.name,String.CASE_INSENSITIVE_ORDER));
+  StringBuilder h=new StringBuilder("<p><a href='/'>⌂ 홈</a></p><h1>").append(esc(dir.name)).append("</h1><p class=sub>").append(children.size()).append("개 항목</p>");
+  for(Entry e:children){String id=register(e);String link=e.dir?"browse":"view";h.append("<div class=row><a class=name href='/").append(link).append("/").append(id).append("'>").append(e.dir?"📁 ":"📄 ").append(esc(e.name)).append("</a>");
+    if(!e.dir)h.append("<a class=action href='/download/").append(id).append("'>다운로드</a>");h.append("</div>");}
+  if(children.isEmpty())h.append("<div class=panel>빈 폴더입니다.</div>");
+  html(out,200,page(dir.name,h.toString()),head,"");
+ }
+ private static String safeType(String mime){
+  if(mime==null)return "application/octet-stream";
+  switch(mime.toLowerCase(Locale.ROOT)){case "image/jpeg":case "image/png":case "image/webp":case "image/gif":case "video/mp4":case "video/webm":case "video/ogg":case "audio/mpeg":case "audio/mp4":case "audio/ogg":case "audio/wav":case "audio/flac":return mime.toLowerCase(Locale.ROOT);default:return "application/octet-stream";}
+ }
+ private void viewer(OutputStream out,Entry e,String id,boolean head)throws IOException{
+  String type=safeType(e.mime),src="/file/"+id;String content="<p><a href='/'>⌂ 홈</a></p><h1>"+esc(e.name)+"</h1><div class=panel>";
+  if(type.startsWith("image/"))content+="<img src='"+src+"' alt='이미지'>";
+  else if(type.startsWith("video/"))content+="<video controls preload=metadata playsinline src='"+src+"'></video>";
+  else if(type.startsWith("audio/"))content+="<audio controls preload=metadata src='"+src+"'></audio>";
+  else content+="<p>이 형식은 브라우저 미리보기를 지원하지 않습니다.</p>";
+  content+="</div><p><a class=action href='/download/"+id+"'>파일 다운로드</a></p>";
+  html(out,200,page(e.name,content),head,"");
+ }
+ static long[] range(String header,long length)throws Bad{
+  if(header==null)return new long[]{0,length-1};
+  if(length<=0||!header.matches("bytes=(?:[0-9]+-[0-9]*|-[0-9]+)"))throw new Bad(416);
+  try{
+   String[] p=header.substring(6).split("-",-1);long start,end;
+   if(p[0].isEmpty()){long count=Long.parseLong(p[1]);if(count<=0)throw new Bad(416);start=Math.max(0,length-count);end=length-1;}
+   else{start=Long.parseLong(p[0]);end=p[1].isEmpty()?length-1:Math.min(Long.parseLong(p[1]),length-1);}
+   if(start>=length||end<start)throw new Bad(416);return new long[]{start,end};
+  }catch(NumberFormatException e){throw new Bad(416);}
+ }
+ private void deliver(OutputStream out,Entry e,boolean download,String requested,boolean head)throws IOException{
+  try(FileHandle f=store.open(e)){
+   long n=f.length();if(n<0){html(out,500,"Unknown file length",head,"");return;}
+   long[] rr;
+   try{rr=range(requested,n);}catch(Bad e2){headers(out,416,"text/plain",0,"Content-Range: bytes */"+n+"\r\n");out.flush();return;}
+   long amount=rr[1]-rr[0]+1;
+   String type=safeType(e.mime);boolean attachment=download||type.equals("application/octet-stream");
+   String fileName=URLEncoder.encode(e.name,"UTF-8").replace("+","%20").replace("*","%2A");
+   String extra="Accept-Ranges: bytes\r\nContent-Disposition: "+(attachment?"attachment":"inline")+"; filename*=UTF-8''"+fileName+"\r\n";
+   if(requested!=null)extra+="Content-Range: bytes "+rr[0]+"-"+rr[1]+"/"+n+"\r\n";
+   if(!head&&amount>0)f.seek(rr[0]);
+   headers(out,requested==null?200:206,type,amount,extra);
+   if(!head){byte[] b=new byte[65536];long remain=amount;while(remain>0&&!closed){int k=f.read(b,0,(int)Math.min(b.length,remain));if(k<=0)break;out.write(b,0,k);remain-=k;}}
+   out.flush();
+  }
+ }
+}
