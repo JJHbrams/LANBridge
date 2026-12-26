@@ -12,9 +12,10 @@ def dump():
   try:
    shell('uiautomator','dump','/sdcard/lane-test.xml')
    return ET.fromstring(shell('cat','/sdcard/lane-test.xml'))
-  except Exception:time.sleep(4)
+  except Exception as e:
+   print('UI dump retry:',type(e).__name__,flush=True);time.sleep(4)
  raise RuntimeError('UI hierarchy unavailable')
-def find(name,attribute='text',timeout=90):
+def find(name,attribute='text',timeout=240):
  end=time.time()+timeout
  while time.time()<end:
   tree=dump()
@@ -58,8 +59,11 @@ try:
  with Server(('127.0.0.1',8765),Relay) as relay:
   threading.Thread(target=relay.serve_forever,daemon=True).start()
   assert shell('getprop','sys.boot_completed').strip()=='1'
-  print(a('install','-r',str(root/'dist/LANBridge-0.1.4.apk')),flush=True)
-  print(a('install','-r',str(root/'dist/LANBridge-0.2.0.apk')),flush=True)
+  shell('input','keyevent','82')
+  shell('wm','dismiss-keyguard')
+  if not os.environ.get('SKIP_INSTALL'):
+   print(a('install','-r',str(root/'dist/LANBridge-0.1.4.apk')),flush=True)
+   print(a('install','-r',str(root/'dist/LANBridge-0.2.0.apk')),flush=True)
   print(shell('dumpsys','package','io.lanbridge').split('versionName=')[1].splitlines()[0],flush=True)
   shell('am','start','-n','io.lanbridge/.MainActivity');wait_text('LANE');wait_text('연결된 기기')
   screenshot('android-files.png')

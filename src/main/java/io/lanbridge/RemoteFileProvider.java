@@ -48,7 +48,10 @@ public final class RemoteFileProvider extends ContentProvider{
   }catch(FileNotFoundException e){return null;}
  }
  @Override public AssetFileDescriptor openAssetFile(Uri uri,String mode)throws FileNotFoundException{
-  Ticket t=resolve(uri);return new AssetFileDescriptor(openFile(uri,mode),0,t.length);
+  // This is the entire seekable proxy descriptor, not a bounded asset subrange.
+  // ContentResolver.openFileDescriptor rejects an AssetFileDescriptor with a declared length
+  // ("Not a whole file"). The proxy's onGetSize and query metadata retain the real length.
+  return new AssetFileDescriptor(openFile(uri,mode),0,AssetFileDescriptor.UNKNOWN_LENGTH);
  }
  @Override public ParcelFileDescriptor openFile(Uri uri,String mode)throws FileNotFoundException{
   if(!"r".equals(mode))throw new FileNotFoundException("Read-only remote file");

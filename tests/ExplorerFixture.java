@@ -10,7 +10,7 @@ public class ExplorerFixture {
    FileStore store=new FileStore(Collections.singletonList(new FileStore.Volume(dir.toFile(),"Fixture")));
    Path assets=Paths.get("src/main/assets/explorer");
    try(BridgeServer server=new BridgeServer(store,InetAddress.getByName("127.0.0.1"),32,0,n->Files.readAllBytes(assets.resolve(n)))){
-    System.out.println(server.url());System.out.println(server.token());System.out.flush();Thread.sleep(180000);
+    System.out.println(server.url());System.out.println(server.token());System.out.flush();Thread.sleep(Long.getLong("lane.fixture.ms",180000L));
    }
   }finally{try(var files=Files.walk(dir)){files.sorted(Comparator.reverseOrder()).forEach(p->{try{Files.deleteIfExists(p);}catch(IOException ignored){}});}}
  }

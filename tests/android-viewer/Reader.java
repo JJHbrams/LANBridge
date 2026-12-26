@@ -19,7 +19,7 @@ public class Reader extends Activity {
     if(writable)throw new IOException("provider granted write");
     result="PASS: read-only seekable URI";
    }catch(Exception e){result="FAIL: "+e;}
-   final String text=result;runOnUiThread(()->t.setText(text));
+   android.util.Log.i("LANE_TEST_READER",result);final String text=result;runOnUiThread(()->t.setText(text));
   }).start();
  }
 }

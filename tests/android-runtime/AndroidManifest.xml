@@ -1,0 +1,5 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.lanbridge.runtimecheck">
+ <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="36"/>
+ <application android:label="LANE Disposable Instrumentation"/>
+ <instrumentation android:name="io.lanbridge.RuntimeCheck" android:targetPackage="io.lanbridge" android:functionalTest="true"/>
+</manifest>
