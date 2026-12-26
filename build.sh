@@ -17,7 +17,7 @@ VERSION=$(sed -n 's/.*android:versionName="\([^"]*\)".*/\1/p' src/main/AndroidMa
 mkdir -p build/{gen,res,classes,dex} dist
 rm -rf build/classes build/dex; mkdir -p build/{classes,dex}
 "$BT/aapt2" compile --dir src/main/res -o build/res/resources.zip
-"$BT/aapt2" link -I "$PLATFORM" --manifest src/main/AndroidManifest.xml --java build/gen --min-sdk-version 30 --target-sdk-version 36 -o build/base.apk build/res/resources.zip
+"$BT/aapt2" link -I "$PLATFORM" --manifest src/main/AndroidManifest.xml -A src/main/assets --java build/gen --min-sdk-version 30 --target-sdk-version 36 -o build/base.apk build/res/resources.zip
 "$JAVA" -m jdk.compiler/com.sun.tools.javac.Main -source 8 -target 8 -classpath "$PLATFORM" -d build/classes $(find src/main/java build/gen -name '*.java')
 "$BT/d8" --min-api 30 --lib "$PLATFORM" --output build/dex $(find build/classes -name '*.class')
 cp build/base.apk build/unsigned.apk

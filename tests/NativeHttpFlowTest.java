@@ -30,7 +30,7 @@ public class NativeHttpFlowTest {
    Matcher m=Pattern.compile("\"id\":\"([a-f0-9]{24})\"").matcher(json);if(!m.find())throw new AssertionError("directory ID");
    HttpURLConnection child=connect(base+"/api/list/"+m.group(1)+"?page=0");child.setRequestProperty("Cookie",cookie);
    String contents=new String(child.getInputStream().readAllBytes(),StandardCharsets.UTF_8);child.disconnect();check(contents.contains("\"name\":\"sample.mp4\""),"native child directory listed");
-   m=Pattern.compile("\"id\":\"([a-f0-9]{24})\"").matcher(contents);if(!m.find())throw new AssertionError("video ID");
+   m=Pattern.compile("\"id\":\"([a-f0-9]{24})\"").matcher(contents.substring(contents.indexOf("\"entries\":")));if(!m.find())throw new AssertionError("video ID");
    String id=m.group(1);HttpURLConnection seek=connect(base+"/file/"+id);seek.setRequestProperty("Cookie",cookie);seek.setRequestProperty("Range","bytes=120-149");check(seek.getResponseCode()==206,"native media range status");
    check(Arrays.equals(seek.getInputStream().readAllBytes(),Arrays.copyOfRange(sample,120,150)),"native media exact bytes");
    seek.disconnect();

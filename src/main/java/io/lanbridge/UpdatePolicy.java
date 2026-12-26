@@ -14,10 +14,11 @@ final class UpdatePolicy {
  static boolean isApi(URI u){
   return u!=null&&"https".equals(u.getScheme())&&"api.github.com".equals(u.getHost())&&u.getUserInfo()==null&&(u.getPort()==-1||u.getPort()==443)&&u.getPath().startsWith("/repos/JJHbrams/LANBridge/");
  }
+ static boolean releaseAssetUrl(String u,String version){try{URI x=URI.create(u);return version(version)&&u.equals(RELEASES+"/download/"+(version.startsWith("v")?version:"v"+version)+"/LANBridge-"+normalized(version)+".apk");}catch(Exception e){return false;}}
  static boolean allowedDownload(URI u){
   if(isApi(u))return true;
   if(u==null||!"https".equals(u.getScheme())||u.getUserInfo()!=null||(u.getPort()!=-1&&u.getPort()!=443))return false;
-  String host=u.getHost();
+  String host=u.getHost();if("github.com".equals(host)&&u.getQuery()==null&&u.getFragment()==null&&u.getPath().matches("/JJHbrams/LANBridge/releases/download/v?[0-9]+\\.[0-9]+\\.[0-9]+/LANBridge-[0-9]+\\.[0-9]+\\.[0-9]+\\.apk"))return true;
   return "release-assets.githubusercontent.com".equals(host)||"objects.githubusercontent.com".equals(host)||"github-releases.githubusercontent.com".equals(host)||"objects-origin.githubusercontent.com".equals(host);
  }
  static boolean digest(String d){return d!=null&&d.matches("sha256:[a-fA-F0-9]{64}");}

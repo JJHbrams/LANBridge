@@ -14,10 +14,9 @@ import java.io.*;
 import java.util.*;
 
 public class ClientActivity extends Activity {
- private final int ink=0xFFE9F3F2,muted=0xFF91A8AB,base=0xFF0B1619,panel=0xFF14262A,accent=0xFF49C5A5;
+ private final int ink=0xFF17253A,muted=0xFF607289,base=0xFFF4F7FB,panel=0xFFFFFFFF,accent=0xFF2861D9;
  private PeerClient peer;private PeerSessions sessions;private String peerName;
- private final Deque<Frame> folders=new ArrayDeque<>();
- private static final class Frame{String id;int page;Frame(String i,int p){id=i;page=p;}}
+ private WorkspaceState ws;private PeerClient.Page last;private final Map<String,List<PeerClient.Item>> treeCache=new HashMap<>();private final Set<String> pendingTree=new HashSet<>();private LinearLayout treeRows;private boolean drawer=false;private int treeRevision;private Runnable searchDelay;
  private TextView title,subtitle,status;private LinearLayout body,header;private FrameLayout root;private ProgressBar progress;
  private VideoView player;private boolean media=false,busy=false,connected=false;
  private PeerClient.Item saveItem;private android.os.Handler main=new Handler(Looper.getMainLooper());private int generation;
@@ -27,7 +26,7 @@ public class ClientActivity extends Activity {
   TextView t=new TextView(this);t.setText(s);t.setTextColor(color);t.setTextSize(size);if(strong)t.setTypeface(null,1);return t;
  }
  private android.graphics.drawable.GradientDrawable shape(int color,int radius){android.graphics.drawable.GradientDrawable d=new android.graphics.drawable.GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;}
- private Button button(String s,boolean primary){Button b=new Button(this);b.setAllCaps(false);b.setText(s);b.setTextSize(14);b.setTextColor(primary?base:ink);b.setBackground(shape(primary?accent:panel,12));b.setPadding(dp(12),0,dp(12),0);return b;}
+ private Button button(String s,boolean primary){Button b=new Button(this);b.setAllCaps(false);b.setText(s);b.setTextSize(14);b.setTextColor(primary?Color.WHITE:ink);b.setBackground(shape(primary?accent:panel,12));b.setPadding(dp(12),0,dp(12),0);return b;}
  private void add(LinearLayout p,View v,int top){LinearLayout.LayoutParams l=new LinearLayout.LayoutParams(-1,-2);l.topMargin=dp(top);p.addView(v,l);}
  @Override public void onCreate(Bundle state){
   super.onCreate(state);
@@ -38,7 +37,7 @@ public class ClientActivity extends Activity {
   LinearLayout layout=column();root.addView(layout,new FrameLayout.LayoutParams(-1,-1));setContentView(root);
   header=column();header.setPadding(dp(18),dp(12),dp(18),dp(12));add(layout,header,0);
   LinearLayout top=new LinearLayout(this);top.setGravity(Gravity.CENTER_VERTICAL);
-  Button back=button("‹ 뒤로",false);top.addView(back,new LinearLayout.LayoutParams(dp(80),dp(44)));back.setOnClickListener(v->goBack());
+  Button back=button("‹ 기기",false);top.addView(back,new LinearLayout.LayoutParams(dp(80),dp(44)));back.setOnClickListener(v->finish());
   LinearLayout center=column();center.setPadding(dp(12),0,dp(8),0);top.addView(center,new LinearLayout.LayoutParams(0,-2,1));
   title=text("LAN 저장소",20,ink,true);subtitle=text(peer.host()+" · 로컬 연결",12,muted,false);add(center,title,0);add(center,subtitle,2);
   Button exit=button("닫기",false);top.addView(exit,new LinearLayout.LayoutParams(dp(72),dp(44)));exit.setOnClickListener(v->finish());add(header,top,0);
@@ -51,19 +50,18 @@ public class ClientActivity extends Activity {
  private void restore(PeerSessions.Session existing){
   peer.restoreSession(existing.cookie);setBusy(true,"저장된 연결로 접속 중…");int g=++generation;
   new Thread(()->{try{
-    List<ExplorerSessions.Position> saved=ExplorerSessions.load(existing.host,existing.cookie);
-    PeerClient.Page loaded;
-    try{ExplorerSessions.Position current=saved.get(0);loaded=peer.list(current.id,current.page);}
+    WorkspaceState saved=WorkspaceState.load(existing.host,existing.cookie);PeerClient.Page loaded;
+    try{loaded=peer.list(saved.history.current(),saved.page,"all",saved.filter,saved.sort,saved.order);}
     catch(PeerClient.AuthExpired expired){throw expired;}
-    catch(Exception unavailable){saved=Collections.singletonList(new ExplorerSessions.Position("",0));loaded=peer.list("",0);}
-    final List<ExplorerSessions.Position> stack=saved;final PeerClient.Page p=loaded;
-    main.post(()->{if(current(g)){sessions.put(peer,existing.name);connected=true;folders.clear();for(ExplorerSessions.Position pos:stack)folders.addLast(new Frame(pos.id,pos.page));render(p);}});}
+    catch(Exception unavailable){saved=WorkspaceState.load(existing.host,"");loaded=peer.list("",0);}
+    final WorkspaceState restored=saved;final PeerClient.Page p=loaded;
+    main.post(()->{if(current(g)){sessions.put(peer,existing.name);connected=true;ws=restored;render(p);}});}
    catch(PeerClient.AuthExpired expired){main.post(()->{if(current(g)){sessions.remove(peer.host());pairing("서버 연결이 만료되어 새 코드가 필요합니다.");}});}
    catch(Exception e){main.post(()->{if(current(g)){pairing("저장된 연결을 확인하지 못했습니다. "+(e.getMessage()==null?"네트워크를 확인하세요.":e.getMessage()));Button retry=button("저장된 연결 다시 시도",false);add(body,retry,10);retry.setOnClickListener(v->{if(!busy)restore(existing);});}});}
   },"LANBridge-resume-peer").start();
  }
  private void pairing(String message){
-  connected=false;media=false;folders.clear();body.removeAllViews();title.setText("기기 연결");subtitle.setText(peer.host()+" · 로컬 연결");setBusy(false,message);
+  connected=false;media=false;ws=null;last=null;treeCache.clear();pendingTree.clear();treeRevision++;body.removeAllViews();title.setText("기기 연결");subtitle.setText(peer.host()+" · 로컬 연결");setBusy(false,message);
   LinearLayout card=column();card.setPadding(dp(20),dp(20),dp(20),dp(20));card.setBackground(shape(panel,18));
   add(card,text("공유 기기의 연결 코드",22,ink,true),0);
   add(card,text("공유 중인 기기에 표시된 8자리 숫자를 입력하세요.",14,muted,false),10);
@@ -71,38 +69,80 @@ public class ClientActivity extends Activity {
   Button connect=button("연결",true);add(card,connect,14);body.addView(card,new LinearLayout.LayoutParams(-1,-2));
   connect.setOnClickListener(v->{String value=pin.getText().toString().trim();if(!value.matches("[0-9]{8}")){pin.setError("8자리 숫자를 입력하세요.");return;}
    if(busy)return;connect.setEnabled(false);setBusy(true,"연결 중…");int g=++generation;
-   new Thread(()->{try{peer.login(value);PeerClient.Page p=peer.list("",0);main.post(()->{if(!current(g))return;sessions.put(peer,peerName);connected=true;folders.push(new Frame("",0));render(p);});}
+   new Thread(()->{try{peer.login(value);PeerClient.Page p=peer.list("",0);main.post(()->{if(!current(g))return;sessions.put(peer,peerName);connected=true;ws=WorkspaceState.load(peer.host(),peer.sessionCookie());render(p);});}
      catch(Exception e){main.post(()->{if(current(g)){connect.setEnabled(true);setBusy(false,e.getMessage()==null?"연결 실패":e.getMessage());}});}},"LANBridge-pair").start();
   });
  }
  private boolean current(int g){return !isFinishing()&&!isDestroyed()&&g==generation;}
- private void fetch(){
-  if(folders.isEmpty()){pairing("");return;}
-  Frame frame=folders.peek();stopMedia();media=false;setBusy(true,"폴더 읽는 중…");int g=++generation;
-  new Thread(()->{try{PeerClient.Page page=peer.list(frame.id,frame.page);main.post(()->{if(current(g))render(page);});}
+ private void fetch(){if(ws!=null)load(NavigationHistory.Action.KEEP,ws.history.current(),ws.page,ws.filter);}
+ private void navigate(NavigationHistory.Action a,String id){if(ws==null)return;if(searchDelay!=null)main.removeCallbacks(searchDelay);drawer=false;load(a,ws.history.target(a,id),0,"");}
+ private void load(NavigationHistory.Action action,String id,int page,String filter){
+  stopMedia();media=false;setBusy(true,"폴더 읽는 중…");int g=++generation;
+  String sort=ws.sort,order=ws.order;
+  new Thread(()->{try{PeerClient.Page result=peer.list(id,page,"all",filter,sort,order);main.post(()->{if(current(g)){ws.history.commit(action,id);ws.page=result.page;ws.filter=filter;render(result);}});}
    catch(PeerClient.AuthExpired expired){main.post(()->{if(current(g)){sessions.remove(peer.host());pairing("서버 연결이 만료되었습니다. 새 코드를 입력하세요.");}});}
-   catch(Exception e){main.post(()->{if(!current(g))return;setBusy(false,e.getMessage()==null?"폴더 읽기 실패":e.getMessage());});}},"LANBridge-list").start();
+   catch(Exception e){main.post(()->{if(current(g))setBusy(false,(e.getMessage()==null?"폴더 읽기 실패":e.getMessage())+" · 새로고침으로 다시 시도");});}},"LANE-list").start();
  }
  private String size(long n){if(n<0)return "";if(n<1024)return n+" B";if(n<1024L*1024)return String.format(Locale.ROOT,"%.1f KB",n/1024.0);if(n<1024L*1024*1024)return String.format(Locale.ROOT,"%.1f MB",n/(1024.0*1024));return String.format(Locale.ROOT,"%.1f GB",n/(1024.0*1024*1024));}
- private void render(PeerClient.Page page){
-  connected=true;media=false;body.removeAllViews();title.setText(page.name);subtitle.setText(peer.host()+" · "+page.total+"개 항목");setBusy(false,"");
-  if(!folders.isEmpty())folders.peek().page=page.page;
-  List<ExplorerSessions.Position> path=new ArrayList<>();for(Frame f:folders)path.add(new ExplorerSessions.Position(f.id,f.page));ExplorerSessions.save(peer.host(),peer.sessionCookie(),path);
-  LinearLayout actions=new LinearLayout(this);Button home=button("홈",false),refresh=button("새로고침",false);
-  actions.addView(home,new LinearLayout.LayoutParams(0,dp(44),1));LinearLayout.LayoutParams rg=new LinearLayout.LayoutParams(0,dp(44),1);rg.leftMargin=dp(8);actions.addView(refresh,rg);add(body,actions,2);
-  home.setOnClickListener(v->{if(busy)return;folders.clear();folders.push(new Frame("",0));fetch();});refresh.setOnClickListener(v->{if(!busy)fetch();});
-  ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);LinearLayout list=column();scroll.addView(list);LinearLayout.LayoutParams q=new LinearLayout.LayoutParams(-1,0,1);q.topMargin=dp(10);body.addView(scroll,q);
-  if(page.items.isEmpty())add(list,text("이 폴더가 비어 있습니다.",16,muted,false),20);
-  for(PeerClient.Item item:page.items){
-   LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(12),dp(10),dp(12),dp(10));row.setBackground(shape(panel,12));
-   TextView icon=text(item.directory?"▣":item.mime.startsWith("video")?"▶":item.mime.startsWith("image")?"▧":item.mime.startsWith("audio")?"♪":"▤",24,accent,true);row.addView(icon,new LinearLayout.LayoutParams(dp(36),-2));
-   LinearLayout labels=column();row.addView(labels,new LinearLayout.LayoutParams(0,-2,1));TextView name=text(item.name,16,ink,true);name.setMaxLines(2);add(labels,name,0);add(labels,text(item.directory?"폴더":size(item.size),12,muted,false),3);
-   if(item.directory){TextView arrow=text("›",24,muted,false);row.addView(arrow);row.setOnClickListener(v->{if(!busy){folders.push(new Frame(item.id,0));fetch();}});}
-   else{Button dl=button("↓",false);row.addView(dl,new LinearLayout.LayoutParams(dp(46),dp(42)));dl.setContentDescription(item.name+" 저장");dl.setOnClickListener(v->save(item));row.setOnClickListener(v->{if(!busy)openExternal(item,false);});row.setOnLongClickListener(v->{if(!busy)fileActions(item);return true;});}
-   add(list,row,6);
-  }
-  if(page.pages>1){LinearLayout pagination=new LinearLayout(this);Button prev=button("이전",false),next=button("다음",false);prev.setEnabled(page.page>0);next.setEnabled(page.page+1<page.pages);pagination.addView(prev,new LinearLayout.LayoutParams(0,dp(44),1));TextView number=text((page.page+1)+" / "+page.pages,14,muted,true);number.setGravity(Gravity.CENTER);pagination.addView(number,new LinearLayout.LayoutParams(0,dp(44),1));pagination.addView(next,new LinearLayout.LayoutParams(0,dp(44),1));add(body,pagination,8);prev.setOnClickListener(v->{if(!busy){folders.peek().page--;fetch();}});next.setOnClickListener(v->{if(!busy){folders.peek().page++;fetch();}});}
+ private Button tool(LinearLayout row,String glyph,String label,Runnable action,boolean enabled){
+  Button b=button(glyph,false);b.setTextSize(18);b.setMinWidth(0);b.setMinimumWidth(0);b.setPadding(0,0,0,0);b.setContentDescription(label);b.setEnabled(enabled);b.setAlpha(enabled?1f:.35f);
+  LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(44),1);lp.rightMargin=dp(3);row.addView(b,lp);b.setOnClickListener(v->action.run());return b;
  }
+ private boolean wide(){return getResources().getConfiguration().screenWidthDp>=700;}
+ private void render(PeerClient.Page page){
+  boolean changed=last==null||!page.id.equals(last.id);last=page;connected=true;media=false;body.removeAllViews();title.setText(peerName);subtitle.setText("● 연결됨 · "+peer.host());setBusy(false,"");
+  ws.page=page.page;if(changed)for(PeerClient.Crumb c:page.ancestors)ws.expanded.add(c.id);WorkspaceState.save(peer.host(),peer.sessionCookie(),ws);
+  LinearLayout tools=new LinearLayout(this);
+  tool(tools,"☰","폴더 트리",()->{if(wide())ws.tree=!ws.tree;else drawer=!drawer;render(last);},true);
+  tool(tools,"⌂","홈",()->navigate(NavigationHistory.Action.NEW,""),!ws.history.current().isEmpty());
+  tool(tools,"‹","이전 폴더",()->navigate(NavigationHistory.Action.BACK,null),ws.history.canBack());
+  tool(tools,"›","다음 폴더",()->navigate(NavigationHistory.Action.FORWARD,null),ws.history.canForward());
+  tool(tools,"↑","상위 폴더",()->navigate(NavigationHistory.Action.NEW,page.parent),page.parent!=null);
+  tool(tools,"↻","새로고침",()->{treeCache.clear();pendingTree.clear();treeRevision++;fetch();},true);add(body,tools,2);
+  HorizontalScrollView crumbs=new HorizontalScrollView(this);crumbs.setHorizontalScrollBarEnabled(false);LinearLayout path=new LinearLayout(this);crumbs.addView(path);
+  for(PeerClient.Crumb c:page.ancestors){Button b=button(c.name,false);b.setTextSize(13);path.addView(b,new LinearLayout.LayoutParams(-2,dp(42)));b.setOnClickListener(v->navigate(NavigationHistory.Action.NEW,c.id));TextView sep=text(" / ",15,muted,false);sep.setGravity(Gravity.CENTER);path.addView(sep);}
+  if(page.ancestors.isEmpty())path.addView(text(page.name,15,ink,true));add(body,crumbs,3);crumbs.post(()->crumbs.fullScroll(View.FOCUS_RIGHT));
+  LinearLayout controls=new LinearLayout(this);controls.setGravity(Gravity.CENTER_VERTICAL);
+  EditText search=new EditText(this);search.setTextSize(14);search.setSingleLine(true);search.setHint("이 폴더 검색");search.setText(ws.filter);search.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(128)});controls.addView(search,new LinearLayout.LayoutParams(0,dp(48),1));
+  Button sort=button("정렬",false);controls.addView(sort,new LinearLayout.LayoutParams(dp(63),dp(44)));sort.setOnClickListener(v->{String[] labels={"이름 ↑","이름 ↓","날짜 ↑","날짜 ↓","크기 ↑","크기 ↓","종류 ↑","종류 ↓"};String[] keys={"name","modified","size","type"};new AlertDialog.Builder(this).setTitle("정렬 (폴더 우선)").setItems(labels,(d,i)->{ws.sort=keys[i/2];ws.order=i%2==0?"asc":"desc";load(NavigationHistory.Action.KEEP,ws.history.current(),0,ws.filter);}).show();});
+  Button grid=button(ws.grid?"목록":"격자",false);controls.addView(grid,new LinearLayout.LayoutParams(dp(63),dp(44)));grid.setOnClickListener(v->{ws.grid=!ws.grid;render(last);});add(body,controls,3);
+  search.setOnEditorActionListener((v,i,event)->{String q=search.getText().toString();if(!q.equals(ws.filter))load(NavigationHistory.Action.KEEP,ws.history.current(),0,q);((android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(search.getWindowToken(),0);return true;});
+  search.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+  search.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int st,int count,int after){}public void onTextChanged(CharSequence s,int st,int before,int count){if(searchDelay!=null)main.removeCallbacks(searchDelay);String q=s.toString();String folder=ws.history.current();searchDelay=()->{if(connected&&ws.history.current().equals(folder)&&!q.equals(ws.filter))load(NavigationHistory.Action.KEEP,folder,0,q);};main.postDelayed(searchDelay,500);}public void afterTextChanged(android.text.Editable e){}});
+  TextView info=text(page.name+" · "+page.total+"개 항목",14,muted,true);add(body,info,5);
+  FrameLayout area=new FrameLayout(this);body.addView(area,new LinearLayout.LayoutParams(-1,0,1));LinearLayout split=new LinearLayout(this);area.addView(split,new FrameLayout.LayoutParams(-1,-1));treeRows=null;
+  if(wide()&&ws.tree){ScrollView side=treeView();LinearLayout.LayoutParams l=new LinearLayout.LayoutParams(dp(230),-1);l.rightMargin=dp(8);split.addView(side,l);}
+  ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);LinearLayout list=column();scroll.addView(list);split.addView(scroll,new LinearLayout.LayoutParams(0,-1,1));
+  if(page.items.isEmpty())add(list,text("이 폴더에 표시할 항목이 없습니다.",16,muted,false),20);
+  LinearLayout gridRow=null;int columns=wide()?3:2;
+  for(int i=0;i<page.items.size();i++){
+   PeerClient.Item item=page.items.get(i);LinearLayout row=new LinearLayout(this);row.setOrientation(ws.grid?LinearLayout.VERTICAL:LinearLayout.HORIZONTAL);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(12),dp(10),dp(12),dp(10));row.setBackground(shape(panel,10));
+   TextView icon=text(item.directory?"▣":item.mime.startsWith("video")?"▶":item.mime.startsWith("image")?"▧":item.mime.startsWith("audio")?"♪":"▤",24,accent,true);row.addView(icon,new LinearLayout.LayoutParams(ws.grid?-1:dp(36),-2));
+   LinearLayout labels=column();row.addView(labels,ws.grid?new LinearLayout.LayoutParams(-1,-2):new LinearLayout.LayoutParams(0,-2,1));TextView name=text(item.name,15,ink,true);name.setMaxLines(2);add(labels,name,0);
+   String date=item.modified>0?new java.text.SimpleDateFormat("yyyy.MM.dd",Locale.ROOT).format(new Date(item.modified)):"";
+   add(labels,text(item.directory?"폴더"+(date.isEmpty()?"":" · "+date):size(item.size)+" · "+MimePolicy.extension(item.name)+(date.isEmpty()?"":" · "+date),12,muted,false),3);
+   if(item.directory)row.setOnClickListener(v->navigate(NavigationHistory.Action.NEW,item.id));
+   else{Button more=button("⋮",false);more.setContentDescription(item.name+" 작업");row.addView(more,ws.grid?new LinearLayout.LayoutParams(-1,dp(40)):new LinearLayout.LayoutParams(dp(44),dp(44)));more.setOnClickListener(v->fileActions(item));row.setOnClickListener(v->{if(!busy)openExternal(item,false);});row.setOnLongClickListener(v->{fileActions(item);return true;});}
+   if(ws.grid){if(i%columns==0){gridRow=new LinearLayout(this);add(list,gridRow,6);}LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.rightMargin=dp(4);gridRow.addView(row,lp);if(i==page.items.size()-1)for(int j=i%columns+1;j<columns;j++)gridRow.addView(new View(this),new LinearLayout.LayoutParams(0,1,1));}else add(list,row,6);
+  }
+  if(!wide()&&drawer){View shade=new View(this);shade.setBackgroundColor(0x66000000);area.addView(shade,new FrameLayout.LayoutParams(-1,-1));shade.setOnClickListener(v->{drawer=false;render(last);});ScrollView side=treeView();area.addView(side,new FrameLayout.LayoutParams(dp(Math.min(280,getResources().getConfiguration().screenWidthDp-50)),-1,Gravity.LEFT));}
+  if(treeRows!=null)drawTree();
+  if(page.pages>1){LinearLayout pagination=new LinearLayout(this);tool(pagination,"‹","이전 페이지",()->load(NavigationHistory.Action.KEEP,ws.history.current(),page.page-1,ws.filter),page.page>0);TextView number=text((page.page+1)+" / "+page.pages,14,muted,true);number.setGravity(Gravity.CENTER);pagination.addView(number,new LinearLayout.LayoutParams(0,dp(44),1));tool(pagination,"›","다음 페이지",()->load(NavigationHistory.Action.KEEP,ws.history.current(),page.page+1,ws.filter),page.page+1<page.pages);add(body,pagination,8);}
+ }
+ private ScrollView treeView(){ScrollView v=new ScrollView(this);v.setBackground(shape(panel,12));treeRows=column();treeRows.setPadding(dp(8),dp(8),dp(8),dp(8));v.addView(treeRows);return v;}
+ private void drawTree(){if(treeRows==null||ws==null)return;treeRows.removeAllViews();add(treeRows,text("폴더",15,muted,true),4);treeNode("","공용 저장소",0,new HashSet<>());}
+ private void treeNode(String id,String name,int depth,Set<String> path){
+  if(depth>24||!path.add(id))return;
+  LinearLayout r=new LinearLayout(this);r.setGravity(Gravity.CENTER_VERTICAL);r.setPadding(dp(Math.min(60,depth*12)),0,0,0);if(id.equals(ws.history.current()))r.setBackground(shape(0xFFDCE8FF,8));
+  Button toggle=button(ws.expanded.contains(id)?"▾":"▸",false);toggle.setContentDescription(name+" 하위 폴더");toggle.setPadding(0,0,0,0);toggle.setMinimumWidth(0);r.addView(toggle,new LinearLayout.LayoutParams(dp(34),dp(42)));
+  TextView t=text(name,14,ink,id.equals(ws.history.current()));t.setMaxLines(2);r.addView(t,new LinearLayout.LayoutParams(0,dp(42),1));t.setGravity(Gravity.CENTER_VERTICAL);t.setOnClickListener(v->navigate(NavigationHistory.Action.NEW,id));toggle.setOnClickListener(v->{if(!ws.expanded.remove(id))ws.expanded.add(id);WorkspaceState.save(peer.host(),peer.sessionCookie(),ws);drawTree();});add(treeRows,r,1);
+  if(ws.expanded.contains(id)){List<PeerClient.Item> children=treeCache.get(id);if(children==null){treeLoad(id);TextView loading=text("불러오는 중…",12,muted,false);loading.setPadding(dp(depth*12+24),0,0,0);add(treeRows,loading,2);}else for(PeerClient.Item c:children)treeNode(c.id,c.name,depth+1,new HashSet<>(path));}
+ }
+ private void treeLoad(String id){if(!pendingTree.add(id))return;int revision=treeRevision;
+  new Thread(()->{try{List<PeerClient.Item> nodes=new ArrayList<>();int n=0;PeerClient.Page p;do{p=peer.list(id,n++,"dirs","","name","asc");nodes.addAll(p.items);}while(n<p.pages&&n<100);main.post(()->{if(revision!=treeRevision||!connected||isDestroyed())return;pendingTree.remove(id);treeCache.put(id,nodes);drawTree();});}
+   catch(Exception e){main.post(()->{if(revision==treeRevision){pendingTree.remove(id);treeCache.put(id,Collections.emptyList());status.setText("일부 폴더 트리를 읽지 못했습니다. 새로고침하세요.");drawTree();}});}},"LANE-tree").start();
+ }
+ @Override public void onConfigurationChanged(android.content.res.Configuration c){super.onConfigurationChanged(c);if(connected&&!media&&last!=null)render(last);}
  private String mime(PeerClient.Item item){
   String type=MimePolicy.type(item.name,item.mime);
   if(type.equals("application/octet-stream")){String guess=android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(MimePolicy.extension(item.name));if(guess!=null&&guess.matches("[A-Za-z0-9.+_-]+/[A-Za-z0-9.+_-]+"))type=guess;}
@@ -165,7 +205,7 @@ public class ClientActivity extends Activity {
  private void goBack(){
   if(!connected){finish();return;}
   if(media){++generation;stopMedia();media=false;fetch();return;}
-  if(folders.size()>1){++generation;folders.pop();fetch();return;}finish();
+  if(drawer){drawer=false;render(last);return;}if(ws!=null&&ws.history.canBack()){navigate(NavigationHistory.Action.BACK,null);return;}finish();
  }
  @Override public void onBackPressed(){goBack();}
  @Override protected void onPause(){if(player!=null&&player.isPlaying())player.pause();super.onPause();}

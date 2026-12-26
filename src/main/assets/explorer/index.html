@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="ko" data-mode="live"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LANE · Local file explorer</title>
+<link rel="stylesheet" href="/style.css">
+</head><body>
+<div id="app" class="app">
+<header class="topbar">
+ <a class="brand" href="/" aria-label="LANE"><svg viewBox="0 0 36 36" width="32" height="32" aria-hidden="true"><rect width="36" height="36" rx="11" fill="#4263eb"/><path d="M9 24L18 10h5l-9 14zm9 0 9-14h4l-9 14z" fill="#fff"/></svg><span>lane<span class="brand-dot">.</span></span></a>
+ <nav id="sections" class="sections" aria-label="주요 메뉴"><button data-section="files" class="section active">파일</button><button data-section="devices" class="section mockonly">기기</button><button data-section="share" class="section mockonly">공유</button><button data-section="settings" class="section">설정</button></nav>
+ <div class="top-right"><span class="badge"><span class="status-dot"></span><span id="connection-status">로컬 연결</span></span><span class="version" id="version-label">LANE</span></div>
+</header>
+<div class="workspace" id="workspace">
+ <div class="shade" id="shade" hidden></div>
+ <aside class="sidebar" id="tree-panel" aria-label="폴더 트리">
+  <div class="side-title"><span>저장소</span><button class="icon-btn" id="hide-tree" aria-label="폴더 트리 숨기기" title="폴더 트리 숨기기" data-icon="panel"></button></div>
+  <div class="device-box"><span class="device-icon" data-icon="device"></span><div><strong id="device-name">공유 기기</strong><small>읽기 전용 · LAN</small></div></div>
+  <div class="side-label">폴더</div><div id="tree" role="tree" aria-label="저장소 폴더"></div>
+  <div class="sidebar-footer"><span data-icon="shield"></span> 내 기기 간 직접 연결</div>
+ </aside>
+ <main class="main">
+  <div class="pagehead"><div class="eyebrow">EXPLORER</div><div class="title-row"><h1 id="folder-title">저장소</h1><span id="folder-count" class="subtle">—</span></div></div>
+  <div class="toolbar" aria-label="파일 탐색 도구">
+   <div class="nav-actions"><button class="icon-btn" id="show-tree" aria-label="폴더 트리 표시" title="폴더 트리 표시" data-icon="panel"></button><button class="icon-btn" id="home" aria-label="홈" title="홈" data-icon="home"></button><button class="icon-btn" id="back" aria-label="뒤로" title="뒤로 (Alt+←)" data-icon="back"></button><button class="icon-btn" id="forward" aria-label="앞으로" title="앞으로 (Alt+→)" data-icon="forward"></button><button class="icon-btn" id="up" aria-label="상위 폴더" title="상위 폴더 (Alt+↑)" data-icon="up"></button><button class="icon-btn" id="refresh" aria-label="새로고침" title="새로고침 (F5)" data-icon="refresh"></button></div>
+   <div id="breadcrumb" class="breadcrumb" aria-label="현재 경로"></div>
+  </div>
+  <div class="controls"><label class="search"><span data-icon="search"></span><input id="filter" type="search" placeholder="현재 폴더 검색" aria-label="현재 폴더 검색"></label><div class="view-controls"><select id="sort" aria-label="정렬"><option value="name:asc">이름 ↑</option><option value="name:desc">이름 ↓</option><option value="modified:desc">최근 수정</option><option value="size:desc">파일 크기</option><option value="type:asc">파일 유형</option></select><button class="icon-btn" id="list-mode" aria-label="목록 보기" title="목록 보기" data-icon="list"></button><button class="icon-btn" id="grid-mode" aria-label="격자 보기" title="격자 보기" data-icon="grid"></button><button class="icon-btn" id="details-toggle" aria-label="상세 정보" title="상세 정보" data-icon="info"></button></div></div>
+  <div id="notice" class="notice" role="status" hidden></div>
+  <div class="content-wrap">
+   <section class="file-pane"><div class="table-head" id="table-head"><span>이름</span><span>수정일</span><span>유형</span><span>크기</span><span></span></div><div id="files" class="files"></div><div id="pagination" class="pagination"></div></section>
+   <aside class="details" id="details" hidden></aside>
+  </div>
+  <footer class="statusbar"><span id="foot-left">준비</span><span id="foot-right">원본 변경 없음</span></footer>
+ </main>
+</div>
+<main class="section-page" id="section-page" hidden></main>
+</div>
+<div id="modal" class="modal-backdrop" hidden><section class="modal" role="dialog" aria-modal="true" aria-label="파일 정보"><button class="icon-btn modal-close" aria-label="닫기" data-icon="close"></button><div id="modal-content"></div></section></div>
+<script src="/app.js" defer></script></body></html>

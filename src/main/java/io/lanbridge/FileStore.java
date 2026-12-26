@@ -41,7 +41,7 @@ final class FileStore implements BridgeServer.Store {
  }
  private static BridgeServer.Entry entry(File f,String name){
   boolean dir=f.isDirectory();String mime=dir?"dir":type(name);
-  return new BridgeServer.Entry(f.getAbsolutePath(),name,mime,dir,dir?0:f.length());
+  return new BridgeServer.Entry(f.getAbsolutePath(),name,mime,dir,dir?0:f.length(),f.lastModified());
  }
  static String type(String name){
   String n=name.toLowerCase(Locale.ROOT);

@@ -17,10 +17,10 @@ final class AndroidStore implements BridgeServer.Store {
   this.resolver=resolver;this.tree=tree;
  }
  private Uri uri(String key){return DocumentsContract.buildDocumentUriUsingTree(tree,key);}
- private static final String[] FIELDS={Document.COLUMN_DOCUMENT_ID,Document.COLUMN_DISPLAY_NAME,Document.COLUMN_MIME_TYPE,Document.COLUMN_SIZE};
+ private static final String[] FIELDS={Document.COLUMN_DOCUMENT_ID,Document.COLUMN_DISPLAY_NAME,Document.COLUMN_MIME_TYPE,Document.COLUMN_SIZE,Document.COLUMN_LAST_MODIFIED};
  private static BridgeServer.Entry row(Cursor c){
   String mime=c.getString(2);
-  return new BridgeServer.Entry(c.getString(0),c.getString(1),mime,Document.MIME_TYPE_DIR.equals(mime),c.isNull(3)?-1:c.getLong(3));
+  return new BridgeServer.Entry(c.getString(0),c.getString(1),mime,Document.MIME_TYPE_DIR.equals(mime),c.isNull(3)?-1:c.getLong(3),c.isNull(4)?-1:c.getLong(4));
  }
  public BridgeServer.Entry root() throws IOException {
   try(Cursor c=resolver.query(uri(DocumentsContract.getTreeDocumentId(tree)),FIELDS,null,null,null)){

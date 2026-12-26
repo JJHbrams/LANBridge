@@ -8,16 +8,18 @@ import org.json.*;
 /** Native read-only LAN client. No WebView, no external navigator, no proxy or redirects. */
 final class PeerClient {
  static final class Item{
-  final String id,name,mime;final long size;final boolean directory;
+  final String id,name,mime;final long size,modified;final boolean directory;
   Item(JSONObject o)throws JSONException{
    id=o.getString("id");if(!id.matches("[a-f0-9]{24}"))throw new JSONException("Invalid file ID");
-   name=o.getString("name");mime=o.optString("mime","application/octet-stream");size=o.optLong("size",-1);directory=o.getBoolean("dir");
+   name=o.getString("name");mime=o.optString("mime","application/octet-stream");size=o.optLong("size",-1);directory=o.getBoolean("dir");modified=o.optLong("modified",0);
   }
  }
+ static final class Crumb{final String id,name;Crumb(JSONObject o)throws JSONException{id=normalize(o.getString("id"));name=o.getString("name");}}
+ static String normalize(String id){return id==null||id.isEmpty()||id.equals("root")?"":valid(id);}
  static final class Page{
-  final String name;final int page,pages,total;final List<Item> items;
+  final String name,id,parent;final List<Crumb> ancestors=new ArrayList<>();final int page,pages,total;final List<Item> items;
   Page(JSONObject o)throws JSONException{
-   name=o.getString("name");page=o.getInt("page");pages=o.getInt("pages");total=o.getInt("total");items=new ArrayList<>();
+   name=o.getString("name");id=normalize(o.optString("id","root"));parent=o.isNull("parent")?null:normalize(o.optString("parent","root"));JSONArray crumbs=o.optJSONArray("ancestors");if(crumbs!=null)for(int j=0;j<crumbs.length();j++)ancestors.add(new Crumb(crumbs.getJSONObject(j)));page=o.getInt("page");pages=o.getInt("pages");total=o.getInt("total");items=new ArrayList<>();
    JSONArray arr=o.getJSONArray("entries");for(int i=0;i<arr.length();i++)items.add(new Item(arr.getJSONObject(i)));
   }
  }
@@ -58,7 +60,10 @@ final class PeerClient {
   }finally{c.disconnect();}
  }
  Page list(String id,int page)throws Exception{
-  String path="/api/list"+(id.isEmpty()?"":"/"+valid(id))+"?page="+Math.max(0,page);
+  return list(id,page,"all","","name","asc");
+ }
+ Page list(String id,int page,String kind,String filter,String sort,String order)throws Exception{
+  String path="/api/list"+(id.isEmpty()?"":"/"+valid(id))+"?page="+Math.max(0,page)+"&kind="+kind+"&q="+URLEncoder.encode(filter,"UTF-8")+"&sort="+sort+"&order="+order;
   HttpURLConnection c=connection(path,true);
   try{
    int status=c.getResponseCode();

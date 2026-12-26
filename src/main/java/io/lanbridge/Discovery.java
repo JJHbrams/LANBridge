@@ -29,7 +29,7 @@ final class Discovery {
   Advertiser(Context c){manager=c.getSystemService(NsdManager.class);}
   synchronized void start(String ip,int port){
    stop();
-   NsdServiceInfo i=new NsdServiceInfo();i.setServiceName("LAN Bridge - "+Build.MODEL);i.setServiceType(TYPE);i.setPort(port);i.setAttribute("ip",ip);
+   NsdServiceInfo i=new NsdServiceInfo();i.setServiceName("LANE - "+Build.MODEL);i.setServiceType(TYPE);i.setPort(port);i.setAttribute("ip",ip);
    reg=new NsdManager.RegistrationListener(){
     public void onRegistrationFailed(NsdServiceInfo s,int e){}
     public void onUnregistrationFailed(NsdServiceInfo s,int e){}

@@ -13,8 +13,8 @@ final class Updater {
  static final long MAX_APK=100L*1024*1024;
  static final String FILE="lanbridge-verified-update.apk";
  static final class Release{
-  final String version,digest;final long id,size;
-  Release(String v,long id,long size,String d){version=UpdatePolicy.normalized(v);this.id=id;this.size=size;digest=d;}
+  final String version,digest,url;final long id,size;
+  Release(String v,long id,long size,String d,String u){version=UpdatePolicy.normalized(v);this.id=id;this.size=size;digest=d;url=u;}
  }
  private final Context context;
  Updater(Context context){this.context=context.getApplicationContext();}
@@ -23,11 +23,11 @@ final class Updater {
   if(!UpdatePolicy.allowedDownload(uri))throw new IOException("허용되지 않은 업데이트 주소");
   HttpsURLConnection c=(HttpsURLConnection)uri.toURL().openConnection();c.setInstanceFollowRedirects(false);c.setConnectTimeout(10000);c.setReadTimeout(20000);c.setRequestMethod("GET");
   c.setRequestProperty("Accept",accept);c.setRequestProperty("User-Agent","LANBridge-Android");
-  if(UpdatePolicy.isApi(uri)){c.setRequestProperty("Authorization","Bearer "+token);c.setRequestProperty("X-GitHub-Api-Version","2022-11-28");}
+  if(UpdatePolicy.isApi(uri)){c.setRequestProperty("X-GitHub-Api-Version","2022-11-28");}
   return c;
  }
  private static String error(int status){
-  if(status==401||status==403||status==404)return "GitHub 토큰 또는 저장소 읽기 권한을 확인하세요. ("+status+")";
+  if(status==401||status==403||status==404)return "GitHub 공개 릴리스 접근 또는 요청 제한을 확인하세요. ("+status+")";
   return "GitHub 응답 오류 ("+status+")";
  }
  Release check(String token)throws Exception{
@@ -44,7 +44,7 @@ final class Updater {
     for(int k=0;k<assets.length();k++){
      JSONObject a=assets.getJSONObject(k);String digest=a.optString("digest");long size=a.optLong("size"),id=a.optLong("id");
      if(!UpdatePolicy.assetName(tag,a.optString("name"))||!"uploaded".equals(a.optString("state"))||id<=0||size<=0||size>MAX_APK||!UpdatePolicy.digest(digest))continue;
-     if(best==null||UpdatePolicy.compare(tag,best.version)>0)best=new Release(tag,id,size,digest);
+     String u=a.optString("browser_download_url");if(!UpdatePolicy.releaseAssetUrl(u,tag))continue;if(best==null||UpdatePolicy.compare(tag,best.version)>0)best=new Release(tag,id,size,digest,u);
     }
    }
    return best;
@@ -53,7 +53,7 @@ final class Updater {
  File download(Release release,String token)throws Exception{
   File result=new File(context.getCacheDir(),FILE),tmp=new File(context.getCacheDir(),FILE+".partial.apk");
   if(result.exists()&&!result.delete())throw new IOException("기존 다운로드 정리 실패");
-  URI uri=URI.create(UpdatePolicy.API+"/releases/assets/"+release.id);
+  URI uri=URI.create(release.url);
   long count=0;MessageDigest md=MessageDigest.getInstance("SHA-256");boolean completed=false;
   try{
    for(int hop=0;hop<5;hop++){
