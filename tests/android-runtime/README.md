@@ -17,9 +17,9 @@ Use the same disposable key for both app versions (if testing an upgrade), the i
 
 ```sh
 ./test.sh
-./build.sh
+./build.sh --dev
 ./tests/build_android_runtime.sh
-adb install -r dist/LANBridge-0.2.0.apk
+adb install -r dist/dev/LANBridge-0.2.0.apk
 adb install -r build/android-runtime/instrument/instrument.apk
 adb install -r build/android-runtime/reader/reader.apk
 python -u tests/android-runtime/fixture_relay.py

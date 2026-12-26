@@ -1,0 +1,24 @@
+LANE release-signing regression — 2026-12-27 KST
+Official Android Build Tools 35.0.0; JDK 21. Actual public 0.1.3 and separately delivered 0.1.4 verified.
+Production pin (public certificate):
+63dd846ead66b26e74342ba125e207df9be125be435137bd7ac0850737cf2504
+
+PASS: distributed APK certificate matches pin (v0.1.3.apk)
+PASS: distributed APK certificate matches pin (LANBridge-0.1.4.apk)
+PASS: Release requires an explicitly supplied
+PASS: Release requires an explicitly supplied
+PASS: Explicit keystore does not exist
+package: name='io.lanbridge' versionCode='6' versionName='0.2.0' 
+Verified --dev build: dist/dev/LANBridge-0.2.0.apk
+PASS: default development build creates valid, separate dev APK
+PASS: Release requires a readable
+PASS: Keystore certificate does not match
+PASS: Release signer does not match
+PASS: no release artifact from failed attempts
+PASS: unsigned APK refused
+package: name='io.lanbridge' versionCode='6' versionName='0.2.0' 
+Verified --release build: dist/release/LANBridge-0.2.0.apk
+PASS: Release output already exists
+PASS: isolated synthetic signer positive control; repository pin unchanged
+
+The --release success above is a disposable positive control in a temporary copy, not the distribution signer or a publishable APK. No new distribution key or release was made.

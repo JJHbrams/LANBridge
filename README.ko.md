@@ -80,13 +80,13 @@ flowchart LR
 
 ```sh
 ./test.sh
-./build.sh
+./build.sh --dev
 # Playwright + Chromium 설치 후:
 CHROMIUM_PATH=/path/to/chromium python tests/browser_login.py build/test
 CHROMIUM_PATH=/path/to/chromium python tests/browser_explorer.py
 ```
 
-빌드: JDK 21, Android SDK 플랫폼 36 및 Build Tools 35.0.0. 기존 서명 키는 `LANBRIDGE_KEYSTORE`, `LANBRIDGE_KEY_PASSWORD_FILE`로 전달합니다. 키와 인증 토큰은 저장소에 커밋하지 마세요.
+빌드: JDK 21, Android SDK 플랫폼 36 및 Build Tools 35.0.0. 개발 APK는 `dist/dev/`에 생성되며 기본 개발 빌드에서만 테스트 키를 자동 생성합니다. 배포 빌드는 기존 배포 키를 필수로 요구하고 서명 전후 인증서 지문을 검증합니다. [배포 서명 및 검증 절차](docs/release-signing.md)를 참고하세요. 키와 인증 토큰은 저장소에 커밋하지 마세요.
 
 - [제품 기획과 수용 기준](docs/design/0001-unified-explorer.md)
 - [검증 결과와 제한](docs/verification.md)

@@ -16,6 +16,10 @@
 | Android sharing host | Actual foreground ShareService and granted all-files access on disposable emulator, local interface URL/PIN, unauthenticated access denied, PIN authentication, list/access synthetic shared file and exact byte content, sharing stopped. |
 | Update policy | Anonymous public GitHub releases GET succeeded and published assets had digest metadata. JVM verifies exact URL and asset name, semver ordering, HTTPS host restrictions and digest shape. In-app Android install dialog and the distribution-signing continuity remain pending. |
 
+## Distribution signer gate (additional check)
+
+The actual public 0.1.3 APK and privately supplied 0.1.4 APK were both re-verified with Android Build Tools 35.0.0. They have the same single certificate fingerprint. The release-only gate now rejects missing or mismatching keys and only exposes a release artifact after verification. See [release signing and verification](release-signing.md). This does not recover the private key or prove an upgrade from a distributed APK.
+
 ## Runtime defect found and fixed
 
 The initial Android instrumented URI-open test reproduced `FileNotFoundException: Not a whole file`: the provider returned an AssetFileDescriptor with a bounded declared length, causing ContentResolver.openFileDescriptor to reject it. The fix represents the entire proxy descriptor with `UNKNOWN_LENGTH`, while preserving actual file size through the proxy and metadata. The fixed app was installed again and passed both native seek and a separate installed reader's read-only URI test. Narrow and expanded Android View navigation plus Android host sharing were rerun after the final toolbar layout refinements.
@@ -45,7 +49,7 @@ The initial Android instrumented URI-open test reproduced `FileNotFoundException
 CHROMIUM_PATH=/path/to/chromium python tests/prototype_browser.py
 CHROMIUM_PATH=/path/to/chromium python tests/browser_login.py build/test
 CHROMIUM_PATH=/path/to/chromium python tests/browser_explorer.py
-./build.sh
+./build.sh --dev
 ./tests/build_android_runtime.sh
 ```
 

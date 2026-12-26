@@ -80,13 +80,13 @@ The server binds to the selected local interface. Folder and file IDs are opaque
 
 ```sh
 ./test.sh
-./build.sh
+./build.sh --dev
 # With Playwright and Chromium installed:
 CHROMIUM_PATH=/path/to/chromium python tests/browser_login.py build/test
 CHROMIUM_PATH=/path/to/chromium python tests/browser_explorer.py
 ```
 
-Build: JDK 21; Android SDK platform 36 and Build Tools 35.0.0. The shell build accepts an existing keystore using `LANBRIDGE_KEYSTORE` and `LANBRIDGE_KEY_PASSWORD_FILE`. Never commit signing material or authentication tokens.
+Build: JDK 21; Android SDK platform 36 and Build Tools 35.0.0. Development builds use `dist/dev/`; only the default development build may create a local test key. Release builds require the existing distribution keystore and verify its pinned certificate before and after signing. See [release signing and verification](docs/release-signing.md). Never commit signing material or authentication tokens.
 
 - [Product design and acceptance criteria](docs/design/0001-unified-explorer.md)
 - [Verification evidence and limitations](docs/verification.md)
