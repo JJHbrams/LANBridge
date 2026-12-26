@@ -11,6 +11,7 @@ public class ShareService extends Service {
  static volatile String url="",code="",status="서버 중지";
  static volatile boolean running=false;
  private BridgeServer server;
+ private Discovery.Advertiser advertiser;
  private final Object lock=new Object();
  private volatile int generation=0;
  private Thread monitor;
@@ -26,6 +27,7 @@ public class ShareService extends Service {
  }
  @Override public void onCreate(){
   super.onCreate();
+  advertiser=new Discovery.Advertiser(this);
   getSystemService(NotificationManager.class).createNotificationChannel(new NotificationChannel("sharing","로컬 파일 공유",NotificationManager.IMPORTANCE_LOW));
  }
  @Override public IBinder onBind(Intent i){return null;}
@@ -40,9 +42,9 @@ public class ShareService extends Service {
     Networks.Address selected=null;
     for(Networks.Address a:Networks.list())if(a.ip.getHostAddress().equals(host)){selected=a;break;}
     if(selected==null)throw new IOException("Wi-Fi 또는 핫스팟 연결을 확인하세요.");
-    AndroidStore store=new AndroidStore(getContentResolver(),Uri.parse(tree));store.root();
+    BridgeServer.Store store=tree==null?AndroidVolumes.open(this):new AndroidStore(getContentResolver(),Uri.parse(tree));store.root();
     BridgeServer created=new BridgeServer(store,selected.ip,selected.prefix,8765);
-    synchronized(lock){if(g!=generation){created.close();return;}server=created;url=created.url();code=created.token();status="공유 중";notifyState(url);}
+    synchronized(lock){if(g!=generation){created.close();return;}server=created;url=created.url();code=created.token();status="공유 중";advertiser.start(selected.ip.getHostAddress(),8765);notifyState(url);}
     while(g==generation&&!created.isClosed()){
      Thread.sleep(2000);boolean present=false;
      for(Networks.Address a:Networks.list())if(a.ip.equals(selected.ip)&&a.prefix==selected.prefix){present=true;break;}
@@ -57,7 +59,7 @@ public class ShareService extends Service {
  }
  private void stopServer(){
   ++generation;if(monitor!=null){monitor.interrupt();monitor=null;}
-  synchronized(lock){if(server!=null){server.close();server=null;}url="";code="";running=false;}
+  synchronized(lock){if(advertiser!=null)advertiser.stop();if(server!=null){server.close();server=null;}url="";code="";running=false;}
  }
  @Override public void onDestroy(){
   stopServer();if(!status.startsWith("오류:"))status="서버 중지";

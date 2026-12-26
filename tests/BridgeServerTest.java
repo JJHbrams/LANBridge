@@ -35,14 +35,16 @@ public class BridgeServerTest {
   BridgeServer s=new BridgeServer(new Store(),InetAddress.getByName("127.0.0.1"),32,0);
   try{
    URI u=URI.create(s.url());host=u.getAuthority();port=u.getPort();
+   check(s.token().matches("[0-9]{8}"),"8-digit numeric connection code");
    check(req("GET","/","",null).code(403),"unauthenticated access denied");
-   check(req("POST","/login","Content-Type: application/x-www-form-urlencoded\r\n","code=00000000000000000000000000000000").code(403),"wrong code denied");
+   check(req("POST","/login","Content-Type: application/x-www-form-urlencoded\r\n","code="+(s.token().equals("00000000")?"11111111":"00000000")+"").code(403),"wrong code denied");
    check(req("POST","/login","Origin: http://foreign.example\r\nContent-Type: application/x-www-form-urlencoded\r\n","code="+s.token()).code(403),"foreign-origin login denied");
    Result login=req("POST","/login","Origin: http://"+host+"\r\nContent-Type: application/x-www-form-urlencoded\r\n","code="+s.token());
    check(login.code(303)&&login.header("Set-Cookie").contains("HttpOnly"),"valid login session cookie");
    String cookie="Cookie: "+login.header("Set-Cookie").split(";")[0]+"\r\n";
    Result dir=req("GET","/",cookie,null);
    check(dir.code(200)&&dir.body().contains("Test &lt;video&gt;.mp4")&&!dir.body().contains("Test <video>"),"directory list escapes names");
+   check(req("GET","/?page=1",cookie,null).code(200),"directory pagination route");
    java.util.regex.Matcher m=java.util.regex.Pattern.compile("/view/([a-f0-9]{24})'>[^<]*Test &lt;video&gt;").matcher(dir.body());if(!m.find())throw new AssertionError("missing video ID");
    String id=m.group(1);m=java.util.regex.Pattern.compile("/view/([a-f0-9]{24})'>[^<]*report.html").matcher(dir.body());if(!m.find())throw new AssertionError("missing HTML ID");String htmlid=m.group(1);
    check(req("GET","/view/"+id,cookie,null).body().contains("<video controls"),"browser video UI");

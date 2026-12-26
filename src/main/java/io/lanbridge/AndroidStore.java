@@ -33,7 +33,7 @@ final class AndroidStore implements BridgeServer.Store {
   Uri children=DocumentsContract.buildChildDocumentsUriUsingTree(tree,e.key);
   try(Cursor c=resolver.query(children,FIELDS,null,null,null)){
    if(c==null)throw new FileNotFoundException();
-   while(c.moveToNext()){if(result.size()>=5000)throw new IOException("Too many items");result.add(row(c));}
+   while(c.moveToNext()){result.add(row(c));}
   }catch(SecurityException ex){throw new FileNotFoundException("Folder permission revoked");}
   return result;
  }

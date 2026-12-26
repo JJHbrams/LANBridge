@@ -13,6 +13,7 @@ fi
 [ -f "$PLATFORM" ] && [ -x "$BT/aapt2" ] || { echo "Install platforms;android-36 and build-tools;35.0.0"; exit 1; }
 JAVA="${JAVA_HOME:+$JAVA_HOME/bin/}java"
 KEYTOOL="${JAVA_HOME:+$JAVA_HOME/bin/}keytool"
+VERSION=$(sed -n 's/.*android:versionName="\([^"]*\)".*/\1/p' src/main/AndroidManifest.xml)
 mkdir -p build/{gen,res,classes,dex} dist
 rm -rf build/classes build/dex; mkdir -p build/{classes,dex}
 "$BT/aapt2" compile --dir src/main/res -o build/res/resources.zip
@@ -28,6 +29,8 @@ ALIAS="${LANBRIDGE_KEY_ALIAS:-lanbridge}"
 if [ ! -f "$KEY" ]; then
  "$KEYTOOL" -genkeypair -keystore "$KEY" -storetype PKCS12 -alias "$ALIAS" -keyalg RSA -keysize 3072 -validity 3650 -dname "CN=LAN Bridge development"
 fi
-"$BT/apksigner" sign --ks "$KEY" --ks-key-alias "$ALIAS" --out dist/LANBridge-0.1.0.apk build/aligned.apk
-"$BT/apksigner" verify --verbose --print-certs dist/LANBridge-0.1.0.apk
-"$BT/aapt" dump badging dist/LANBridge-0.1.0.apk | head -8
+PASS_ARGS=()
+if [ -n "${LANBRIDGE_KEY_PASSWORD_FILE:-}" ]; then PASS_ARGS=(--ks-pass "file:$LANBRIDGE_KEY_PASSWORD_FILE"); fi
+"$BT/apksigner" sign --ks "$KEY" "${PASS_ARGS[@]}" --ks-key-alias "$ALIAS" --out "dist/LANBridge-$VERSION.apk" build/aligned.apk
+"$BT/apksigner" verify --verbose --print-certs "dist/LANBridge-$VERSION.apk"
+"$BT/aapt" dump badging "dist/LANBridge-$VERSION.apk" | head -8

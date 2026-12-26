@@ -30,7 +30,7 @@ public final class BridgeServer implements Closeable {
  private final int prefix;
  private final ServerSocket listener;
  private final String host;
- private final String token=secret(16);
+ private final String token=String.format(Locale.ROOT,"%08d",new SecureRandom().nextInt(100000000));
  private final Set<Socket> sockets=Collections.synchronizedSet(new HashSet<>());
  private final ExecutorService pool=new ThreadPoolExecutor(4,8,30,TimeUnit.SECONDS,new ArrayBlockingQueue<>(12));
  private final Map<String,Entry> entries=new HashMap<>();
@@ -74,7 +74,7 @@ public final class BridgeServer implements Closeable {
  private synchronized String register(Entry e) throws IOException {
   String known=ids.get(e.key);
   if(known!=null){entries.put(known,e);return known;}
-  if(entries.size()>=20000)throw new IOException("Folder index limit reached. Share a smaller folder.");
+  if(entries.size()>=100000)throw new IOException("Folder index limit reached. Share a smaller folder.");
   String id=secret(12);ids.put(e.key,id);entries.put(id,e);return id;
  }
  private synchronized Entry lookup(String id){return entries.get(id);}
@@ -119,7 +119,7 @@ public final class BridgeServer implements Closeable {
   return "<!doctype html><html lang=ko><head><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>"+esc(title)+" · LAN Bridge</title><style>"
    +"*{box-sizing:border-box}body{margin:0;background:#eff5f2;color:#123c3e;font:16px system-ui,sans-serif}header{background:#143f45;color:white;padding:22px 6vw;font-size:20px;font-weight:700}main{max-width:1000px;margin:24px auto;padding:0 18px}h1{font-size:26px}a{color:#115d59;text-decoration:none}a:hover{text-decoration:underline}.sub{color:#47706c}.panel,.row{background:white;padding:16px;border:1px solid #d6e4df;border-radius:12px;margin:9px 0}.row{display:flex;gap:10px;align-items:center;justify-content:space-between}.name{flex:1;overflow-wrap:anywhere;font-weight:600}.action{font-size:14px;padding:8px;background:#e3f1eb;border-radius:7px}button,input{font:inherit;padding:12px;margin:5px 0;border-radius:8px;border:1px solid #b1ccc3}button{background:#143f45;color:white;border:0}input{width:100%}video,img{max-width:100%;max-height:75vh}audio{width:100%}footer{margin-top:20px;color:#47706c;font-size:13px}</style></head><body><header>LAN BRIDGE &nbsp;·&nbsp; LOCAL ONLY</header><main>"+main+"<footer>읽기 전용 · 동일한 신뢰 가능한 로컬 네트워크에서만 사용</footer></main></body></html>";
  }
- private static String login(String message){return page("연결","<h1>기기 연결</h1><div class=panel><p>"+esc(message)+"</p><form method=post action=/login><label for=c>폰에 표시된 연결 코드</label><input id=c name=code type=password autocomplete=off maxlength=32 required><button>연결하기</button></form></div>");}
+ private static String login(String message){return page("연결","<h1>기기 연결</h1><div class=panel><p>"+esc(message)+"</p><form method=post action=/login><label for=c>폰에 표시된 연결 코드</label><input id=c name=code type=password autocomplete=off inputmode=numeric pattern='[0-9]{8}' maxlength=8 required><button>연결하기</button></form></div>");}
  static String reason(int code){switch(code){case 200:return "OK";case 206:return "Partial Content";case 303:return "See Other";case 400:return "Bad Request";case 403:return "Forbidden";case 404:return "Not Found";case 405:return "Method Not Allowed";case 416:return "Range Not Satisfiable";case 431:return "Request Header Fields Too Large";case 500:return "Internal Server Error";default:return "Error";}}
  static void headers(OutputStream out,int code,String type,long len,String extra)throws IOException{
   String s="HTTP/1.1 "+code+" "+reason(code)+"\r\nContent-Type: "+type+"\r\nContent-Length: "+len+"\r\nConnection: close\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\nReferrer-Policy: no-referrer\r\nContent-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; media-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'\r\n"+extra+"\r\n";
@@ -144,17 +144,24 @@ public final class BridgeServer implements Closeable {
     if(n<1||n>100){html(out,400,"Invalid form",false,"");return;}
     byte[] b=new byte[n];new DataInputStream(in).readFully(b);
     String form=new String(b,StandardCharsets.US_ASCII);
-    String session=form.matches("code=[a-f0-9]{32}")?authenticate(form.substring(5),remote):null;
+    String session=form.matches("code=[0-9]{8}")?authenticate(form.substring(5),remote):null;
     if(session==null){html(out,403,login("코드가 틀렸거나 연결 제한에 도달했습니다. 잠시 후 다시 시도하세요."),false,"");return;}
     html(out,303,"Connected",false,"Location: /\r\nSet-Cookie: lb="+session+"; HttpOnly; SameSite=Strict; Path=/\r\n");return;
    }
    if(!get){html(out,405,"Read only",head,"Allow: GET, HEAD, POST\r\n");return;}
-   if(!authorized(r.headers.get("cookie"),remote)){html(out,403,login("공유 기기에서 생성한 일회 세션 코드를 입력해 주세요."),head,"");return;}
+   if(!authorized(r.headers.get("cookie"),remote)){html(out,403,login("공유 기기에 표시된 8자리 연결 코드를 입력하세요."),head,"");return;}
    try {
-    if(r.path.equals("/")){directory(out,store.root(),head);return;}
-    if(r.path.matches("/browse/[a-f0-9]{24}")||r.path.matches("/view/[a-f0-9]{24}")||r.path.matches("/file/[a-f0-9]{24}")||r.path.matches("/download/[a-f0-9]{24}")){
-     String[] p=r.path.split("/");Entry e=lookup(p[2]);if(e==null){html(out,404,"Not found",head,"");return;}
-     if(p[1].equals("browse")&&e.dir){directory(out,e,head);return;}
+    String path=r.path;int pageIndex=0;
+    int query=path.indexOf('?');
+    if(query>=0){
+     String q=path.substring(query+1);path=path.substring(0,query);
+     if(!q.matches("page=[0-9]{1,6}")||!(path.equals("/")||path.startsWith("/browse/"))){html(out,404,"Not found",head,"");return;}
+     pageIndex=Integer.parseInt(q.substring(5));
+    }
+    if(path.equals("/")){directory(out,store.root(),head,"/",pageIndex);return;}
+    if(path.matches("/browse/[a-f0-9]{24}")||path.matches("/view/[a-f0-9]{24}")||path.matches("/file/[a-f0-9]{24}")||path.matches("/download/[a-f0-9]{24}")){
+     String[] p=path.split("/");Entry e=lookup(p[2]);if(e==null){html(out,404,"Not found",head,"");return;}
+     if(p[1].equals("browse")&&e.dir){directory(out,e,head,path,pageIndex);return;}
      if(p[1].equals("view")&&!e.dir){viewer(out,e,p[2],head);return;}
      if((p[1].equals("file")||p[1].equals("download"))&&!e.dir){deliver(out,e,p[1].equals("download"),r.headers.get("range"),head);return;}
     }
@@ -162,11 +169,16 @@ public final class BridgeServer implements Closeable {
    html(out,404,"Not found",head,"");
   }catch(IOException|RuntimeException ignored){}finally{sockets.remove(s);}
  }
- private void directory(OutputStream out,Entry dir,boolean head)throws IOException{
+ private void directory(OutputStream out,Entry dir,boolean head,String base,int pageIndex)throws IOException{
   List<Entry> children=store.list(dir);
   children.sort(Comparator.comparing((Entry e)->!e.dir).thenComparing(e->e.name,String.CASE_INSENSITIVE_ORDER));
   StringBuilder h=new StringBuilder("<p><a href='/'>⌂ 홈</a></p><h1>").append(esc(dir.name)).append("</h1><p class=sub>").append(children.size()).append("개 항목</p>");
-  for(Entry e:children){String id=register(e);String link=e.dir?"browse":"view";h.append("<div class=row><a class=name href='/").append(link).append("/").append(id).append("'>").append(e.dir?"📁 ":"📄 ").append(esc(e.name)).append("</a>");
+  int maxPage=Math.max(0,(children.size()-1)/200);
+  pageIndex=Math.min(pageIndex,maxPage);int from=pageIndex*200,to=Math.min(from+200,children.size());
+  h.append("<p class=sub>").append(pageIndex+1).append(" / ").append(maxPage+1).append(" 페이지</p>");
+  if(pageIndex>0)h.append("<a class=action href='").append(base).append("?page=").append(pageIndex-1).append("'>이전</a> ");
+  if(pageIndex<maxPage)h.append("<a class=action href='").append(base).append("?page=").append(pageIndex+1).append("'>다음</a>");
+  for(Entry e:children.subList(from,to)){String id=register(e);String link=e.dir?"browse":"view";h.append("<div class=row><a class=name href='/").append(link).append("/").append(id).append("'>").append(e.dir?"📁 ":"📄 ").append(esc(e.name)).append("</a>");
     if(!e.dir)h.append("<a class=action href='/download/").append(id).append("'>다운로드</a>");h.append("</div>");}
   if(children.isEmpty())h.append("<div class=panel>빈 폴더입니다.</div>");
   html(out,200,page(dir.name,h.toString()),head,"");
