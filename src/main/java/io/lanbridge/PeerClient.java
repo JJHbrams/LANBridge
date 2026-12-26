@@ -28,6 +28,12 @@ final class PeerClient {
   host=a.getHostAddress();base="http://"+host+":8765";
  }
  String host(){return host;}
+ String sessionCookie(){return cookie;}
+ void restoreSession(String value){if(value==null||!value.matches("lb=[a-f0-9]{48}"))throw new IllegalArgumentException("Invalid session");cookie=value;}
+ static final class AuthExpired extends IOException {AuthExpired(){super("연결 세션이 만료되었습니다. 다시 연결하세요.");}}
+ void logout()throws IOException{
+  HttpURLConnection c=connection("/logout",true);try{c.setRequestMethod("POST");c.setFixedLengthStreamingMode(0);c.setDoOutput(true);c.getOutputStream().close();c.getResponseCode();}finally{cookie=null;c.disconnect();}
+ }
  private HttpURLConnection connection(String path,boolean auth)throws IOException{
   if(!Discovery.local(Discovery.parseIpv4(host)))throw new IOException("기기가 같은 네트워크에 연결되어 있지 않습니다.");
   HttpURLConnection c=(HttpURLConnection)new URL(base+path).openConnection(Proxy.NO_PROXY);c.setInstanceFollowRedirects(false);c.setConnectTimeout(8000);c.setReadTimeout(15000);
@@ -56,7 +62,7 @@ final class PeerClient {
   HttpURLConnection c=connection(path,true);
   try{
    int status=c.getResponseCode();
-   if(status==403)throw new IOException("연결 세션이 만료되었습니다. 다시 연결하세요.");
+   if(status==403)throw new AuthExpired();
    if(status==404)throw new IOException("서버 앱도 v0.1.3 이상으로 업데이트하세요. 또는 폴더가 삭제되었습니다.");
    if(status!=200)throw new IOException("폴더 읽기 오류 ("+status+")");
    ByteArrayOutputStream bytes=new ByteArrayOutputStream();try(InputStream in=c.getInputStream()){byte[] b=new byte[8192];int n;while((n=in.read(b))!=-1){if(bytes.size()+n>2*1024*1024)throw new IOException("폴더 목록이 너무 큽니다.");bytes.write(b,0,n);}}
@@ -64,6 +70,22 @@ final class PeerClient {
   }finally{c.disconnect();}
  }
  private static String valid(String id){if(id==null||!id.matches("[a-f0-9]{24}"))throw new IllegalArgumentException("Invalid file");return id;}
+ long remoteLength(Item item)throws IOException{
+  HttpURLConnection c=connection("/file/"+valid(item.id),true);
+  try{c.setRequestMethod("HEAD");int code=c.getResponseCode();if(code==403)throw new AuthExpired();if(code!=200)throw new IOException("파일을 열 수 없습니다. ("+code+")");
+   long length=c.getContentLengthLong();if(length<0||!"bytes".equalsIgnoreCase(c.getHeaderField("Accept-Ranges")))throw new IOException("파일 길이/탐색 지원을 확인할 수 없습니다.");return length;
+  }finally{c.disconnect();}
+ }
+ byte[] range(Item item,long offset,int amount,long total)throws IOException{
+  if(offset<0||amount<=0||offset>total-amount)throw new IOException("잘못된 읽기 범위");
+  long end=offset+amount-1;
+  HttpURLConnection c=connection("/file/"+valid(item.id),true);c.setRequestProperty("Range","bytes="+offset+"-"+end);
+  try{
+   int code=c.getResponseCode();if(code==403)throw new AuthExpired();
+   if(code!=206||!RangeCache.validRange(c.getHeaderField("Content-Range"),offset,amount,total)||c.getContentLengthLong()!=amount)throw new IOException("서버 파일 구간 응답 불일치");
+   byte[] buffer=new byte[amount];try(DataInputStream in=new DataInputStream(c.getInputStream())){in.readFully(buffer);if(in.read()!=-1)throw new IOException("파일 구간 크기 불일치");}return buffer;
+  }finally{c.disconnect();}
+ }
  String fileUrl(Item item){return base+"/file/"+valid(item.id);}
  Map<String,String> mediaHeaders(){return Collections.singletonMap("Cookie",cookie);}
  byte[] image(Item item)throws IOException{

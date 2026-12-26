@@ -1,4 +1,4 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.lanbridge" android:versionCode="4" android:versionName="0.1.3">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.lanbridge" android:versionCode="5" android:versionName="0.1.4">
  <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="36"/>
  <uses-permission android:name="android.permission.INTERNET"/>
  <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
@@ -11,6 +11,7 @@
  <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
  <application android:label="LAN Bridge" android:icon="@drawable/ic_bridge" android:theme="@style/LanBridgeTheme" android:allowBackup="false" android:usesCleartextTraffic="true" android:debuggable="false">
   <activity android:name=".MainActivity" android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity>
+  <provider android:name=".RemoteFileProvider" android:authorities="io.lanbridge.remote" android:exported="false" android:grantUriPermissions="true"/>
   <provider android:name=".UpdateApkProvider" android:authorities="io.lanbridge.update" android:exported="false" android:grantUriPermissions="true"/>
   <activity android:name=".ClientActivity" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden"/>
   <service android:name=".ShareService" android:exported="false" android:foregroundServiceType="connectedDevice"/>

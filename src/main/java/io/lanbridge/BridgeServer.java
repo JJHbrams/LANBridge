@@ -83,6 +83,9 @@ public final class BridgeServer implements Closeable {
   for(String part:cookies.split(";")){String p=part.trim();if(p.startsWith("lb=")&&remote.equals(sessions.get(p.substring(3))))return true;}
   return false;
  }
+ private synchronized void logout(String cookies,String remote){
+  if(cookies==null)return;for(String part:cookies.split(";")){String p=part.trim();if(p.startsWith("lb=")&&remote.equals(sessions.get(p.substring(3))))sessions.remove(p.substring(3));}
+ }
  private synchronized String authenticate(String code,String remote){
   long now=System.currentTimeMillis();
   attempts.entrySet().removeIf(e->now-e.getValue().time>60000);
@@ -147,6 +150,10 @@ public final class BridgeServer implements Closeable {
     String session=form.matches("code=[0-9]{8}")?authenticate(form.substring(5),remote):null;
     if(session==null){html(out,403,login("코드가 틀렸거나 연결 제한에 도달했습니다. 잠시 후 다시 시도하세요."),false,"");return;}
     html(out,303,"Connected",false,"Location: /\r\nSet-Cookie: lb="+session+"; HttpOnly; SameSite=Strict; Path=/\r\n");return;
+   }
+   if(r.method.equals("POST")&&r.path.equals("/logout")){
+    String origin=r.headers.get("origin");if(origin!=null&&!origin.equals("http://"+host)){html(out,403,"Forbidden",false,"");return;}
+    logout(r.headers.get("cookie"),remote);html(out,200,"Disconnected",false,"Set-Cookie: lb=; Max-Age=0; HttpOnly; SameSite=Strict; Path=/\r\n");return;
    }
    if(!get){html(out,405,"Read only",head,"Allow: GET, HEAD, POST\r\n");return;}
    if(!authorized(r.headers.get("cookie"),remote)){html(out,403,login("공유 기기에 표시된 8자리 연결 코드를 입력하세요."),head,"");return;}

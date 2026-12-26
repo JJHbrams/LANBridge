@@ -15,7 +15,7 @@ import java.util.*;
 
 public class ClientActivity extends Activity {
  private final int ink=0xFFE9F3F2,muted=0xFF91A8AB,base=0xFF0B1619,panel=0xFF14262A,accent=0xFF49C5A5;
- private PeerClient peer;
+ private PeerClient peer;private PeerSessions sessions;private String peerName;
  private final Deque<Frame> folders=new ArrayDeque<>();
  private static final class Frame{String id;int page;Frame(String i,int p){id=i;page=p;}}
  private TextView title,subtitle,status;private LinearLayout body,header;private FrameLayout root;private ProgressBar progress;
@@ -32,6 +32,7 @@ public class ClientActivity extends Activity {
  @Override public void onCreate(Bundle state){
   super.onCreate(state);
   try{peer=new PeerClient(getIntent().getStringExtra("url"));}catch(Exception e){Toast.makeText(this,"올바른 로컬 서버를 선택하세요.",Toast.LENGTH_LONG).show();finish();return;}
+  sessions=new PeerSessions(this);PeerSessions.Session existing=sessions.get(peer.host());peerName=getIntent().getStringExtra("name");if(existing!=null)peerName=existing.name;if(peerName==null||peerName.isEmpty())peerName=peer.host();
   getWindow().setStatusBarColor(base);getWindow().setNavigationBarColor(base);
   root=new FrameLayout(this);root.setBackgroundColor(base);root.setOnApplyWindowInsetsListener((v,insets)->{android.graphics.Insets i=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());v.setPadding(i.left,i.top,i.right,i.bottom);return insets;});
   LinearLayout layout=column();root.addView(layout,new FrameLayout.LayoutParams(-1,-1));setContentView(root);
@@ -44,9 +45,23 @@ public class ClientActivity extends Activity {
   progress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);progress.setIndeterminate(true);progress.setVisibility(View.GONE);header.addView(progress,new LinearLayout.LayoutParams(-1,dp(3)));
   status=text("",13,muted,false);add(header,status,5);
   body=column();body.setPadding(dp(16),0,dp(16),dp(12));layout.addView(body,new LinearLayout.LayoutParams(-1,0,1));
-  pairing("");
+  pairing("");if(existing!=null)restore(existing);
  }
  private void setBusy(boolean b,String s){busy=b;progress.setVisibility(b?View.VISIBLE:View.GONE);status.setText(s);}
+ private void restore(PeerSessions.Session existing){
+  peer.restoreSession(existing.cookie);setBusy(true,"저장된 연결로 접속 중…");int g=++generation;
+  new Thread(()->{try{
+    List<ExplorerSessions.Position> saved=ExplorerSessions.load(existing.host,existing.cookie);
+    PeerClient.Page loaded;
+    try{ExplorerSessions.Position current=saved.get(0);loaded=peer.list(current.id,current.page);}
+    catch(PeerClient.AuthExpired expired){throw expired;}
+    catch(Exception unavailable){saved=Collections.singletonList(new ExplorerSessions.Position("",0));loaded=peer.list("",0);}
+    final List<ExplorerSessions.Position> stack=saved;final PeerClient.Page p=loaded;
+    main.post(()->{if(current(g)){sessions.put(peer,existing.name);connected=true;folders.clear();for(ExplorerSessions.Position pos:stack)folders.addLast(new Frame(pos.id,pos.page));render(p);}});}
+   catch(PeerClient.AuthExpired expired){main.post(()->{if(current(g)){sessions.remove(peer.host());pairing("서버 연결이 만료되어 새 코드가 필요합니다.");}});}
+   catch(Exception e){main.post(()->{if(current(g)){pairing("저장된 연결을 확인하지 못했습니다. "+(e.getMessage()==null?"네트워크를 확인하세요.":e.getMessage()));Button retry=button("저장된 연결 다시 시도",false);add(body,retry,10);retry.setOnClickListener(v->{if(!busy)restore(existing);});}});}
+  },"LANBridge-resume-peer").start();
+ }
  private void pairing(String message){
   connected=false;media=false;folders.clear();body.removeAllViews();title.setText("기기 연결");subtitle.setText(peer.host()+" · 로컬 연결");setBusy(false,message);
   LinearLayout card=column();card.setPadding(dp(20),dp(20),dp(20),dp(20));card.setBackground(shape(panel,18));
@@ -56,7 +71,7 @@ public class ClientActivity extends Activity {
   Button connect=button("연결",true);add(card,connect,14);body.addView(card,new LinearLayout.LayoutParams(-1,-2));
   connect.setOnClickListener(v->{String value=pin.getText().toString().trim();if(!value.matches("[0-9]{8}")){pin.setError("8자리 숫자를 입력하세요.");return;}
    if(busy)return;connect.setEnabled(false);setBusy(true,"연결 중…");int g=++generation;
-   new Thread(()->{try{peer.login(value);PeerClient.Page p=peer.list("",0);main.post(()->{if(!current(g))return;connected=true;folders.push(new Frame("",0));render(p);});}
+   new Thread(()->{try{peer.login(value);PeerClient.Page p=peer.list("",0);main.post(()->{if(!current(g))return;sessions.put(peer,peerName);connected=true;folders.push(new Frame("",0));render(p);});}
      catch(Exception e){main.post(()->{if(current(g)){connect.setEnabled(true);setBusy(false,e.getMessage()==null?"연결 실패":e.getMessage());}});}},"LANBridge-pair").start();
   });
  }
@@ -65,12 +80,14 @@ public class ClientActivity extends Activity {
   if(folders.isEmpty()){pairing("");return;}
   Frame frame=folders.peek();stopMedia();media=false;setBusy(true,"폴더 읽는 중…");int g=++generation;
   new Thread(()->{try{PeerClient.Page page=peer.list(frame.id,frame.page);main.post(()->{if(current(g))render(page);});}
+   catch(PeerClient.AuthExpired expired){main.post(()->{if(current(g)){sessions.remove(peer.host());pairing("서버 연결이 만료되었습니다. 새 코드를 입력하세요.");}});}
    catch(Exception e){main.post(()->{if(!current(g))return;setBusy(false,e.getMessage()==null?"폴더 읽기 실패":e.getMessage());});}},"LANBridge-list").start();
  }
  private String size(long n){if(n<0)return "";if(n<1024)return n+" B";if(n<1024L*1024)return String.format(Locale.ROOT,"%.1f KB",n/1024.0);if(n<1024L*1024*1024)return String.format(Locale.ROOT,"%.1f MB",n/(1024.0*1024));return String.format(Locale.ROOT,"%.1f GB",n/(1024.0*1024*1024));}
  private void render(PeerClient.Page page){
   connected=true;media=false;body.removeAllViews();title.setText(page.name);subtitle.setText(peer.host()+" · "+page.total+"개 항목");setBusy(false,"");
   if(!folders.isEmpty())folders.peek().page=page.page;
+  List<ExplorerSessions.Position> path=new ArrayList<>();for(Frame f:folders)path.add(new ExplorerSessions.Position(f.id,f.page));ExplorerSessions.save(peer.host(),peer.sessionCookie(),path);
   LinearLayout actions=new LinearLayout(this);Button home=button("홈",false),refresh=button("새로고침",false);
   actions.addView(home,new LinearLayout.LayoutParams(0,dp(44),1));LinearLayout.LayoutParams rg=new LinearLayout.LayoutParams(0,dp(44),1);rg.leftMargin=dp(8);actions.addView(refresh,rg);add(body,actions,2);
   home.setOnClickListener(v->{if(busy)return;folders.clear();folders.push(new Frame("",0));fetch();});refresh.setOnClickListener(v->{if(!busy)fetch();});
@@ -81,10 +98,43 @@ public class ClientActivity extends Activity {
    TextView icon=text(item.directory?"▣":item.mime.startsWith("video")?"▶":item.mime.startsWith("image")?"▧":item.mime.startsWith("audio")?"♪":"▤",24,accent,true);row.addView(icon,new LinearLayout.LayoutParams(dp(36),-2));
    LinearLayout labels=column();row.addView(labels,new LinearLayout.LayoutParams(0,-2,1));TextView name=text(item.name,16,ink,true);name.setMaxLines(2);add(labels,name,0);add(labels,text(item.directory?"폴더":size(item.size),12,muted,false),3);
    if(item.directory){TextView arrow=text("›",24,muted,false);row.addView(arrow);row.setOnClickListener(v->{if(!busy){folders.push(new Frame(item.id,0));fetch();}});}
-   else{Button dl=button("↓",false);row.addView(dl,new LinearLayout.LayoutParams(dp(46),dp(42)));dl.setContentDescription(item.name+" 저장");dl.setOnClickListener(v->save(item));row.setOnClickListener(v->{if(!busy)openItem(item);});}
+   else{Button dl=button("↓",false);row.addView(dl,new LinearLayout.LayoutParams(dp(46),dp(42)));dl.setContentDescription(item.name+" 저장");dl.setOnClickListener(v->save(item));row.setOnClickListener(v->{if(!busy)openExternal(item,false);});row.setOnLongClickListener(v->{if(!busy)fileActions(item);return true;});}
    add(list,row,6);
   }
   if(page.pages>1){LinearLayout pagination=new LinearLayout(this);Button prev=button("이전",false),next=button("다음",false);prev.setEnabled(page.page>0);next.setEnabled(page.page+1<page.pages);pagination.addView(prev,new LinearLayout.LayoutParams(0,dp(44),1));TextView number=text((page.page+1)+" / "+page.pages,14,muted,true);number.setGravity(Gravity.CENTER);pagination.addView(number,new LinearLayout.LayoutParams(0,dp(44),1));pagination.addView(next,new LinearLayout.LayoutParams(0,dp(44),1));add(body,pagination,8);prev.setOnClickListener(v->{if(!busy){folders.peek().page--;fetch();}});next.setOnClickListener(v->{if(!busy){folders.peek().page++;fetch();}});}
+ }
+ private String mime(PeerClient.Item item){
+  String type=MimePolicy.type(item.name,item.mime);
+  if(type.equals("application/octet-stream")){String guess=android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(MimePolicy.extension(item.name));if(guess!=null&&guess.matches("[A-Za-z0-9.+_-]+/[A-Za-z0-9.+_-]+"))type=guess;}
+  return type;
+ }
+ private void fileActions(PeerClient.Item item){
+  String[] names={"기본 앱에서 열기","호환 앱 선택","내장 미리보기","기기에 저장"};
+  new AlertDialog.Builder(this).setTitle(item.name).setItems(names,(d,w)->{if(w==0)openExternal(item,false);else if(w==1)openExternal(item,true);else if(w==2)openItem(item);else save(item);}).setNegativeButton("취소",null).show();
+ }
+ private void fallback(PeerClient.Item item,String reason){
+  new AlertDialog.Builder(this).setTitle(item.name).setMessage(reason).setNeutralButton("취소",null).setNegativeButton("내장 미리보기",(d,w)->openItem(item)).setPositiveButton("기기에 저장",(d,w)->save(item)).show();
+ }
+ private void openExternal(PeerClient.Item item,boolean chooser){
+  if(busy)return;
+  String mime=mime(item);
+  if(MimePolicy.installable(item.name)||"application/vnd.android.package-archive".equals(mime)){
+   new AlertDialog.Builder(this).setTitle(item.name).setMessage("원격 APK는 보안을 위해 바로 설치 앱으로 전달하지 않습니다. 기기에 저장한 뒤 직접 열 수 있습니다.").setNegativeButton("취소",null).setPositiveButton("저장",(d,w)->save(item)).show();return;
+  }
+  int g=++generation;setBusy(true,"호환 앱 열기 준비 중…");
+  new Thread(()->{
+   try{long length=peer.remoteLength(item);
+    main.post(()->{
+     if(!current(g))return;setBusy(false,"");Uri uri=RemoteFileProvider.issue(peer,item,length,mime);
+     Intent view=new Intent(Intent.ACTION_VIEW).setDataAndType(uri,mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+     view.setClipData(ClipData.newRawUri(item.name,uri));
+     try{startActivity(chooser?Intent.createChooser(view,"파일을 열 앱 선택"):view);}
+     catch(ActivityNotFoundException e){fallback(item,"이 파일 형식과 호환되는 앱을 찾지 못했습니다.");}
+     catch(SecurityException e){fallback(item,"선택한 앱에 파일 읽기 권한을 전달하지 못했습니다.");}
+    });
+   }catch(PeerClient.AuthExpired e){main.post(()->{if(current(g)){sessions.remove(peer.host());pairing("서버 연결이 만료되었습니다.");}});}
+   catch(Exception e){main.post(()->{if(current(g)){setBusy(false,"");fallback(item,e.getMessage()==null?"원격 파일 열기 실패":e.getMessage());}});}
+  },"LANBridge-open-remote").start();
  }
  private void openItem(PeerClient.Item item){
   if(item.mime.startsWith("video/")||item.mime.startsWith("audio/")){
@@ -103,7 +153,7 @@ public class ClientActivity extends Activity {
  private void addMediaActions(PeerClient.Item item){Button b=button("이 파일 기기에 저장",false);add(body,b,10);b.setOnClickListener(v->save(item));}
  private void save(PeerClient.Item item){
   if(busy){Toast.makeText(this,"현재 작업이 끝난 뒤 다시 시도하세요.",Toast.LENGTH_SHORT).show();return;}
-  saveItem=item;Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/octet-stream").putExtra(Intent.EXTRA_TITLE,item.name.replace('/','_').replace('\\','_'));startActivityForResult(i,45);
+  saveItem=item;Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(mime(item)).putExtra(Intent.EXTRA_TITLE,item.name.replace('/','_').replace('\\','_'));startActivityForResult(i,45);
  }
  @Override protected void onActivityResult(int request,int result,Intent data){
   super.onActivityResult(request,result,data);if(request!=45||result!=RESULT_OK||data==null||data.getData()==null||saveItem==null)return;

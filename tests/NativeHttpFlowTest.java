@@ -35,6 +35,10 @@ public class NativeHttpFlowTest {
    check(Arrays.equals(seek.getInputStream().readAllBytes(),Arrays.copyOfRange(sample,120,150)),"native media exact bytes");
    seek.disconnect();
    HttpURLConnection dl=connect(base+"/download/"+id);dl.setRequestProperty("Cookie",cookie);check(Arrays.equals(dl.getInputStream().readAllBytes(),sample),"native file download exact bytes");dl.disconnect();
+   HttpURLConnection head=connect(base+"/file/"+id);head.setRequestMethod("HEAD");head.setRequestProperty("Cookie",cookie);check(head.getResponseCode()==200&&head.getContentLengthLong()==sample.length,"remote descriptor HEAD length");head.disconnect();
+   HttpURLConnection reopened=connect(base+"/api/list?page=0");reopened.setRequestProperty("Cookie",cookie);check(reopened.getResponseCode()==200,"connection cookie valid after explorer closure");reopened.disconnect();
+   HttpURLConnection logout=connect(base+"/logout");logout.setRequestMethod("POST");logout.setRequestProperty("Origin",base);logout.setRequestProperty("Cookie",cookie);logout.setDoOutput(true);logout.setFixedLengthStreamingMode(0);logout.getOutputStream().close();check(logout.getResponseCode()==200,"explicit disconnect");logout.disconnect();
+   HttpURLConnection closed=connect(base+"/api/list");closed.setRequestProperty("Cookie",cookie);check(closed.getResponseCode()==403,"connection invalidated after logout");closed.disconnect();
   }
   System.out.println("TOTAL "+total+" passed");
  }

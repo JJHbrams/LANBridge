@@ -21,10 +21,10 @@ public class MainActivity extends Activity {
  private Button start,stop,choose,refresh,copy,clientTab,shareTab,grant,settingsTab,checkUpdate,installUpdate,saveToken,removeToken;
  private RadioButton all,one;
  private Spinner network;
- private LinearLayout sharePanel,clientPanel,peers,settingsPanel;
+ private LinearLayout sharePanel,clientPanel,peers,settingsPanel,connectedRows;
  private EditText manualIp;
  private List<Networks.Address> networks=new ArrayList<>();
- private Discovery discovery;
+ private Discovery discovery;private PeerSessions peerSessions;
  private TokenVault vault;private Updater updater;private Updater.Release available;private TextView updateStatus,tokenStatus;
  private boolean updateBusy=false,settings=false;
  private boolean client=false,resumed=false,showCode=false;
@@ -87,7 +87,9 @@ public class MainActivity extends Activity {
   
   TextView note=label("HTTP는 암호화되지 않습니다. 개인 Wi-Fi/핫스팟에서만 사용하고 공유를 마치면 중지하세요. Android/data·obb 및 시스템 데이터는 공유하지 않습니다.",13,false);note.setTextColor(muted);add(sharePanel,note,16);
 
-  LinearLayout cc=card();add(clientPanel,cc,6);add(cc,label("주변 LAN Bridge 서버",20,true),0);
+  peerSessions=new PeerSessions(this);LinearLayout savedPeers=card();add(clientPanel,savedPeers,6);add(savedPeers,label("연결된 기기",20,true),0);
+  add(savedPeers,label("파일 탐색을 닫아도 연결은 유지됩니다.",13,false),4);connectedRows=vertical();add(savedPeers,connectedRows,8);
+  LinearLayout cc=card();add(clientPanel,cc,12);add(cc,label("새 서버 검색·연결",20,true),0);
   discoveryStatus=label("다른 기기에서 공유를 시작하세요.",14,false);add(cc,discoveryStatus,8);
   peers=vertical();add(cc,peers,8);Button scan=button("주변 서버 다시 검색");add(cc,scan,6);scan.setOnClickListener(v->discovery.start());
   LinearLayout mc=card();add(clientPanel,mc,12);add(mc,label("IP 주소 직접 입력",18,true),0);
@@ -100,7 +102,7 @@ public class MainActivity extends Activity {
   TextView help=label("검색한 기기를 선택하면 앱 안에서 파일 탐색 화면이 열립니다. 공유 기기 화면에 표시된 연결 코드를 입력하세요. 일부 핫스팟에서는 자동 검색이 차단될 수 있으니 직접 IP 접속을 사용하세요.",14,false);help.setTextColor(muted);add(clientPanel,help,14);
   discovery=new Discovery(this,(results,message)->{
    discoveryStatus.setText(results.isEmpty()?message+" (IP 직접 접속 가능)":results.size()+"개 서버 발견 · 선택하여 접속");peers.removeAllViews();
-   for(Discovery.Peer p:results){Button bt=button(p.toString());add(peers,bt,4);bt.setOnClickListener(v->openLanPeer(p.url()));}
+   for(Discovery.Peer p:results){Button bt=button(p.toString());add(peers,bt,4);bt.setOnClickListener(v->openLanPeer(p.url(),p.name));}
   });
   vault=new TokenVault(this);updater=new Updater(this);
   LinearLayout settingsCard=card();add(settingsPanel,settingsCard,6);add(settingsCard,label("앱 정보 및 업데이트",20,true),0);
@@ -124,13 +126,27 @@ public class MainActivity extends Activity {
   client=screen==1;settings=screen==2;sharePanel.setVisibility(screen==0?View.VISIBLE:View.GONE);clientPanel.setVisibility(client?View.VISIBLE:View.GONE);settingsPanel.setVisibility(settings?View.VISIBLE:View.GONE);
   tabStyle(shareTab,screen==0);tabStyle(clientTab,client);tabStyle(settingsTab,settings);
   if(discovery!=null&&resumed){if(client)discovery.start();else discovery.stop();}
-  if(settings)renderUpdate();
+  if(settings)renderUpdate();if(client)renderConnected();
  }
- private void openLanPeer(String url){startActivity(new Intent(this,ClientActivity.class).putExtra("url",url));}
+ private void openLanPeer(String url){openLanPeer(url,null);}
+ private void openLanPeer(String url,String name){startActivity(new Intent(this,ClientActivity.class).putExtra("url",url).putExtra("name",name));}
+ private void renderConnected(){
+  if(peerSessions==null||connectedRows==null)return;connectedRows.removeAllViews();
+  List<PeerSessions.Session> peers=peerSessions.all();
+  if(peers.isEmpty()){add(connectedRows,label("연결된 기기가 없습니다. 아래에서 새 기기를 연결하세요.",14,false),4);return;}
+  for(PeerSessions.Session p:peers){
+   LinearLayout row=vertical();row.setPadding(dp(12),dp(10),dp(12),dp(10));row.setBackground(bg(0xFF223A3E,12));add(row,label(p.name,17,true),0);boolean local=Discovery.local(Discovery.parseIpv4(p.host));TextView detail=label(p.host+(local?" · 저장된 연결":" · 현재 다른 네트워크"),12,false);detail.setTextColor(muted);add(row,detail,3);
+   LinearLayout buttons=new LinearLayout(this);Button browse=button("파일 탐색");primary(browse);Button remove=button("연결 해제");
+   buttons.addView(browse,new LinearLayout.LayoutParams(0,dp(44),1));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(44),1);lp.leftMargin=dp(8);buttons.addView(remove,lp);add(row,buttons,8);
+   browse.setEnabled(local);browse.setOnClickListener(v->openLanPeer(p.url(),p.name));
+   remove.setOnClickListener(v->{peerSessions.remove(p.host);renderConnected();if(local)new Thread(()->{try{PeerClient client=new PeerClient(p.url());client.restoreSession(p.cookie);client.logout();}catch(Exception ignored){}}, "LANBridge-disconnect").start();});
+   add(connectedRows,row,6);
+  }
+ }
  private void openPeer(String url){
   try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(url)));}catch(ActivityNotFoundException e){Toast.makeText(this,"웹 브라우저가 없습니다.",Toast.LENGTH_SHORT).show();}
  }
- @Override protected void onResume(){super.onResume();resumed=true;refreshAddresses();ui.removeCallbacks(tick);ui.post(tick);if(client)discovery.start();renderUpdate();}
+ @Override protected void onResume(){super.onResume();resumed=true;refreshAddresses();ui.removeCallbacks(tick);ui.post(tick);if(client){discovery.start();renderConnected();}renderUpdate();}
  @Override protected void onPause(){resumed=false;ui.removeCallbacks(tick);if(discovery!=null)discovery.stop();super.onPause();}
  private void showFolder(){selected.setText(folder==null?"폴더를 선택하세요":DocumentsContract.getTreeDocumentId(folder));}
  private void requestAllFiles(){
