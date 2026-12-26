@@ -18,13 +18,15 @@ public class MainActivity extends Activity {
  private final int ink=0xFF143F45,muted=0xFF4F7774,water=0xFFE8F3EF;
  private Uri folder;
  private TextView selected,status,address,code,permission,discoveryStatus;
- private Button start,stop,choose,refresh,copy,clientTab,shareTab,grant;
+ private Button start,stop,choose,refresh,copy,clientTab,shareTab,grant,settingsTab,checkUpdate,installUpdate,saveToken,removeToken;
  private RadioButton all,one;
  private Spinner network;
- private LinearLayout sharePanel,clientPanel,peers;
+ private LinearLayout sharePanel,clientPanel,peers,settingsPanel;
  private EditText manualIp;
  private List<Networks.Address> networks=new ArrayList<>();
  private Discovery discovery;
+ private TokenVault vault;private Updater updater;private Updater.Release available;private TextView updateStatus,tokenStatus;
+ private boolean updateBusy=false,settings=false;
  private boolean client=false,resumed=false,showCode=false;
  private String shown="";
  private final Handler ui=new Handler(Looper.getMainLooper());
@@ -51,9 +53,9 @@ public class MainActivity extends Activity {
   scroll.addView(root);setContentView(scroll);
   add(root,label("LAN Bridge",30,true),0);TextView caption=label("내 기기끼리, 인터넷 없이.",15,false);caption.setTextColor(muted);add(root,caption,2);
   LinearLayout tabs=new LinearLayout(this);tabs.setOrientation(LinearLayout.HORIZONTAL);
-  shareTab=button("내 저장소 공유");clientTab=button("다른 기기 접속");
-  tabs.addView(shareTab,new LinearLayout.LayoutParams(0,dp(56),1));tabs.addView(clientTab,new LinearLayout.LayoutParams(0,dp(56),1));add(root,tabs,12);
-  sharePanel=vertical();add(root,sharePanel,6);clientPanel=vertical();add(root,clientPanel,6);
+  shareTab=button("내 저장소 공유");clientTab=button("다른 기기 접속");settingsTab=button("설정");
+  tabs.addView(shareTab,new LinearLayout.LayoutParams(0,dp(56),1));tabs.addView(clientTab,new LinearLayout.LayoutParams(0,dp(56),1));tabs.addView(settingsTab,new LinearLayout.LayoutParams(0,dp(56),1));add(root,tabs,12);
+  sharePanel=vertical();add(root,sharePanel,6);clientPanel=vertical();add(root,clientPanel,6);settingsPanel=vertical();add(root,settingsPanel,6);
   // Always show the code above all settings while the server is running.
   LinearLayout s=card();add(sharePanel,s,6);add(s,label("다른 기기에서 입력할 연결 코드",18,true),0);
   status=label("서버 중지",15,true);add(s,status,6);
@@ -96,19 +98,34 @@ public class MainActivity extends Activity {
    discoveryStatus.setText(results.isEmpty()?message+" (IP 직접 접속 가능)":results.size()+"개 서버 발견 · 선택하여 접속");peers.removeAllViews();
    for(Discovery.Peer p:results){Button bt=button(p.toString());add(peers,bt,4);bt.setOnClickListener(v->openPeer(p.url()));}
   });
-  shareTab.setOnClickListener(v->switchScreen(false));clientTab.setOnClickListener(v->switchScreen(true));
+  vault=new TokenVault(this);updater=new Updater(this);
+  LinearLayout settingsCard=card();add(settingsPanel,settingsCard,6);add(settingsCard,label("앱 정보 및 업데이트",20,true),0);
+  String version="";try{version=updater.currentVersion();}catch(Exception ignored){}
+  add(settingsCard,label("현재 버전: "+version,16,true),8);
+  updateStatus=label("원할 때 업데이트를 확인할 수 있어요.",14,false);add(settingsCard,updateStatus,8);
+  checkUpdate=button("최신 버전 확인");add(settingsCard,checkUpdate,8);checkUpdate.setOnClickListener(v->checkLatest());
+  installUpdate=button("최신 APK 다운로드 및 설치");add(settingsCard,installUpdate,4);installUpdate.setOnClickListener(v->downloadLatest());
+  Button releases=button("GitHub 릴리스 열기 (브라우저)");add(settingsCard,releases,4);releases.setOnClickListener(v->openPeer(UpdatePolicy.RELEASES));
+  LinearLayout auth=card();add(settingsPanel,auth,12);add(auth,label("비공개 저장소 접속",18,true),0);
+  tokenStatus=label("",14,false);add(auth,tokenStatus,8);
+  saveToken=button("읽기 전용 GitHub 토큰 등록");add(auth,saveToken,5);saveToken.setOnClickListener(v->tokenDialog());
+  removeToken=button("등록 토큰 삭제");add(auth,removeToken,4);removeToken.setOnClickListener(v->{try{vault.clear();available=null;updateStatus.setText("토큰을 삭제했습니다.");}catch(Exception e){updateStatus.setText("토큰 삭제 실패");}renderUpdate();});
+  Button createToken=button("GitHub fine-grained 토큰 설정 열기");add(auth,createToken,4);createToken.setOnClickListener(v->openPeer("https://github.com/settings/personal-access-tokens/new"));
+  TextView privacy=label("비공개 LANBridge 저장소만 선택하고 Repository permissions > Contents: Read-only로 설정하세요. 토큰은 이 기기의 Android Keystore로 암호화 저장하며 수동 업데이트 확인/설치 시 GitHub API에만 전달합니다. 자동 검사 및 외부 서버는 없습니다.",14,false);privacy.setTextColor(muted);add(auth,privacy,10);
+  shareTab.setOnClickListener(v->switchScreen(0));clientTab.setOnClickListener(v->switchScreen(1));settingsTab.setOnClickListener(v->switchScreen(2));
   String saved=getPreferences(MODE_PRIVATE).getString("folder",null);
-  if(saved!=null)folder=Uri.parse(saved);showFolder();switchScreen(false);refreshAddresses();
+  if(saved!=null)folder=Uri.parse(saved);showFolder();switchScreen(0);refreshAddresses();renderUpdate();
  }
- private void switchScreen(boolean b){
-  client=b;sharePanel.setVisibility(b?View.GONE:View.VISIBLE);clientPanel.setVisibility(b?View.VISIBLE:View.GONE);
-  shareTab.setEnabled(b);clientTab.setEnabled(!b);
-  if(discovery!=null&&resumed){if(b)discovery.start();else discovery.stop();}
+ private void switchScreen(int screen){
+  client=screen==1;settings=screen==2;sharePanel.setVisibility(screen==0?View.VISIBLE:View.GONE);clientPanel.setVisibility(client?View.VISIBLE:View.GONE);settingsPanel.setVisibility(settings?View.VISIBLE:View.GONE);
+  shareTab.setEnabled(screen!=0);clientTab.setEnabled(!client);settingsTab.setEnabled(!settings);
+  if(discovery!=null&&resumed){if(client)discovery.start();else discovery.stop();}
+  if(settings)renderUpdate();
  }
  private void openPeer(String url){
   try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(url)));}catch(ActivityNotFoundException e){Toast.makeText(this,"웹 브라우저가 없습니다.",Toast.LENGTH_SHORT).show();}
  }
- @Override protected void onResume(){super.onResume();resumed=true;refreshAddresses();ui.removeCallbacks(tick);ui.post(tick);if(client)discovery.start();}
+ @Override protected void onResume(){super.onResume();resumed=true;refreshAddresses();ui.removeCallbacks(tick);ui.post(tick);if(client)discovery.start();renderUpdate();}
  @Override protected void onPause(){resumed=false;ui.removeCallbacks(tick);if(discovery!=null)discovery.stop();super.onPause();}
  private void showFolder(){selected.setText(folder==null?"폴더를 선택하세요":DocumentsContract.getTreeDocumentId(folder));}
  private void requestAllFiles(){
@@ -150,6 +167,54 @@ public class MainActivity extends Activity {
   Intent i=new Intent(this,ShareService.class).putExtra("host",networks.get(pos).ip.getHostAddress());
   if(one.isChecked())i.putExtra("tree",folder.toString());
   showCode=true;startForegroundService(i);
+ }
+ private void renderUpdate(){
+  if(vault==null||tokenStatus==null)return;
+  boolean saved=vault.has();
+  tokenStatus.setText(saved?"읽기 전용 토큰 등록됨 (암호화 저장)":"등록된 토큰 없음 · 브라우저로도 다운로드 가능");
+  checkUpdate.setEnabled(!updateBusy);installUpdate.setEnabled(!updateBusy&&available!=null);
+  saveToken.setEnabled(!updateBusy);removeToken.setEnabled(!updateBusy&&saved);
+ }
+ private void tokenDialog(){
+  final EditText input=new EditText(this);input.setSingleLine(true);input.setHint("github_pat_…");input.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+  input.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+  LinearLayout wrapper=vertical();wrapper.setPadding(dp(20),dp(4),dp(20),dp(4));add(wrapper,input,6);
+  AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Fine-grained 읽기 전용 토큰").setMessage("LANBridge만 선택하고 Contents: Read-only 권한으로 발급한 토큰을 입력하세요. 채팅이나 파일에 토큰을 공유하지 마세요.").setView(wrapper).setNegativeButton("취소",null).setPositiveButton("기기에 저장",null).create();
+  dialog.show();dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+  dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+   try{vault.save(input.getText().toString().trim());input.setText("");available=null;updateStatus.setText("토큰 등록 완료. 최신 버전 확인을 눌러주세요.");dialog.dismiss();renderUpdate();}
+   catch(IllegalArgumentException e){input.setError("fine-grained 토큰(github_pat_…)을 입력하세요.");}
+   catch(Exception e){input.setError("안전한 저장에 실패했습니다.");}
+  });
+ }
+ private void checkLatest(){
+  if(updateBusy)return;
+  if(!vault.has()){new AlertDialog.Builder(this).setTitle("비공개 저장소 인증").setMessage("앱 내 확인은 읽기 전용 토큰이 필요합니다. 토큰이 없으면 브라우저에서 GitHub 릴리스 페이지를 확인할 수 있어요.").setNegativeButton("브라우저",(d,w)->openPeer(UpdatePolicy.RELEASES)).setPositiveButton("토큰 등록",(d,w)->tokenDialog()).show();return;}
+  updateBusy=true;available=null;updateStatus.setText("GitHub에서 새 버전 확인 중…");renderUpdate();
+  new Thread(()->{
+   try{String token=vault.read();if(token==null)throw new java.io.IOException("토큰 없음");Updater.Release r=updater.check(token);runOnUiThread(()->{
+    if(isDestroyed())return;available=r;updateBusy=false;updateStatus.setText(r==null?"다운로드 가능한 새 버전이 없습니다.":"새 버전 "+r.version+" · "+r.size+" bytes");renderUpdate();
+   });}catch(Exception e){runOnUiThread(()->{if(isDestroyed())return;updateBusy=false;updateStatus.setText(e instanceof java.io.IOException?e.getMessage():"업데이트 확인 실패. 토큰과 네트워크를 확인하세요.");renderUpdate();});}
+  },"LANBridge-update-check").start();
+ }
+ private void downloadLatest(){
+  if(available==null||updateBusy)return;
+  if(!getPackageManager().canRequestPackageInstalls()){
+   new AlertDialog.Builder(this).setTitle("APK 설치 허용").setMessage("Android 설정에서 LAN Bridge의 알 수 없는 앱 설치를 직접 허용한 뒤 다시 설치 버튼을 눌러주세요. Android 설치 확인 화면은 생략되지 않습니다.").setNegativeButton("취소",null).setPositiveButton("설정 열기",(d,w)->startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+getPackageName())))).show();return;
+  }
+  final Updater.Release release=available;
+  new AlertDialog.Builder(this).setTitle("버전 "+release.version+" 설치").setMessage("공식 비공개 릴리스 APK를 다운로드하고 크기, SHA-256, 패키지 이름, 기존 앱의 서명 인증서를 검증한 후 Android 설치 화면을 띄웁니다. 설치 시 파일 공유는 종료됩니다.").setNegativeButton("취소",null).setPositiveButton("다운로드",(d,w)->{
+   updateBusy=true;updateStatus.setText("APK 다운로드 및 검증 중…");renderUpdate();
+   new Thread(()->{
+    try{String token=vault.read();if(token==null)throw new java.io.IOException("토큰 없음");updater.download(release,token);runOnUiThread(()->{
+     if(isDestroyed())return;updateBusy=false;updateStatus.setText("APK 검증 완료. Android 설치 화면에서 확인하세요.");renderUpdate();
+     stopService(new Intent(this,ShareService.class));
+     Intent i=new Intent(Intent.ACTION_VIEW).setDataAndType(UpdateApkProvider.URI,"application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+     i.setClipData(ClipData.newRawUri("APK",UpdateApkProvider.URI));
+     try{startActivity(i);}catch(ActivityNotFoundException e){updateStatus.setText("설치 프로그램을 열 수 없습니다. 브라우저에서 릴리스를 받으세요.");}
+    });}catch(Exception e){runOnUiThread(()->{if(isDestroyed())return;updateBusy=false;updateStatus.setText(e instanceof java.io.IOException?e.getMessage():"다운로드/서명 검증 실패. 설치하지 않았습니다.");renderUpdate();});}
+   },"LANBridge-update-download").start();
+  }).show();
  }
  private void renderState(){
   if(network==null||all==null||start==null)return;
