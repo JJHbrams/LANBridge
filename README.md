@@ -6,7 +6,7 @@
 
 LANE (formerly LAN Bridge) shares files from an Android phone or tablet directly over your local network. Browse on another Android device with the native explorer, or open the sharing address in a desktop browser. Originals remain read-only. No relay or cloud storage is required.
 
-> **0.2.0 development candidate:** the redesigned browser explorer has passed real Chromium tests against a synthetic filesystem. Android runtime verification is still pending; this is not a claim of a tested stable release. See [verification](docs/verification.md).
+> **0.2.0 development candidate:** real Chromium and Android 16 emulator checks passed, including native navigation, foreground sharing and read-only seekable file opening. Distribution signing and physical-device validation are still pending; this is not a stable release. See [verification](docs/verification.md).
 
 ### Browser explorer
 
@@ -20,6 +20,18 @@ LANE (formerly LAN Bridge) shares files from an Android phone or tablet directly
 <img src="docs/screenshots/web-mobile.png" width="360" alt="Actual compact production browser explorer">
 
 </details>
+
+
+### Android native explorer
+
+| Phone: file list | Phone: collapsible folder tree |
+|---|---|
+| <img width="275" src="docs/screenshots/android-phone.png" alt="Actual production Android file list"> | <img width="275" src="docs/screenshots/android-tree.png" alt="Actual production Android folder tree"> |
+
+![Actual native expanded-width explorer](docs/screenshots/android-tablet.png)
+
+*Actual Android API 36 emulator View captures from instrumentation, with synthetic storage. These are not physical-device or template images.*
+
 
 ## What it does
 
@@ -78,6 +90,7 @@ Build: JDK 21; Android SDK platform 36 and Build Tools 35.0.0. The shell build a
 
 - [Product design and acceptance criteria](docs/design/0001-unified-explorer.md)
 - [Verification evidence and limitations](docs/verification.md)
+- [Android runtime regression](tests/android-runtime/README.md)
 - [Interactive design prototype](design/prototype/index.html) (synthetic data only; not the shipped product)
 
 The repository retains its original URL and Android package ID to preserve update continuity.

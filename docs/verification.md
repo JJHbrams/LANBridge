@@ -1,16 +1,42 @@
 # LANE 0.2.0 verification
-**Release gate: Android runtime and distribution signing continuity pending.** No physical devices have been tested. Browser screenshots show the actual production web UI against synthetic local files, not a real user's storage.
+
+**Release gate: emulator functional checks passed; distribution-signing continuity and real-device validation are pending.** No physical Galaxy Fold, Galaxy Tab, Windows or SteamOS device was tested. The APK has not been published as a release.
+
+## Results (2026-12-27)
 
 | Check | Evidence / result |
 |---|---|
-| Design prototype | Playwright Chromium: desktop history, device switching, tree, search & grid; phone 360px, tablet 800px, Deck-sized 1280px layouts. |
-| Protocol and storage | JVM: PIN, Host/Origin, scope, path escape, protected folders, authentication, logout, read-only, exact byte ranges, full download. |
-| File opening logic | JVM: MIME, bounded range cache, 64-bit offset, malformed ranges, read-only semantics. Actual Android handler/URI permission still requires runtime verification. |
-| State & API | JVM: navigation branch semantics, same-peer restore, peer/session isolation, global filtering, sorting, folder-only listing, invalid and duplicate queries. |
-| Actual web UI | Chromium: login, real filesystem-backed data, back/forward/up/refresh, tree, breadcrumb, pagination (215 files), filter across pages, grid, byte-for-byte download; compact drawer. |
-| Update policy | JVM: exact asset name and public repo URL, version comparison, HTTPS host allowlist, digest shape. APK build checks signing certificate; a disposable same-signer emulator upgrade passed; distribution signer continuity and the in-app installer flow remain unverified. |
-| Android runtime | AOSP Android 16/API 36 booted under software emulation. A disposable same-signer 0.1.4 → 0.2.0 in-place installation succeeded and the app rendered its Files screen. System UI and launcher ANRs interrupted interactive UI automation. Android instrumentation reached native login, folder enumeration, HEAD and exact HTTP byte-range reads through a test-only fixture transport. The first content-URI attempt reproduced `FileNotFoundException: Not a whole file`; provider changed to whole-file descriptor semantics (unknown declared asset length, known proxy size). Fixed Android runtime regression is pending. No physical-device claims. |
-| Remaining target matrix | Fold5, Tab S8 Ultra, Windows 11 and SteamOS hardware, Wi-Fi/hotspot discovery and real media-app playback; not tested. |
+| Product design | 12 acceptance criteria; interactive synthetic-data prototype verified in Chromium: desktop navigation/history, device switching, tree/search/grid; 360px phone, 800px tablet, 1280px Deck-sized layouts. |
+| JVM regression | **85 assertions passed** on a restored clean source checkout and again after the final Android changes: storage scope, authentication, Host/Origin, exact range/download, navigation history, workspace isolation, global filtering and sorting, MIME and update policy. |
+| Actual production web | Real Chromium: PIN login (unauthenticated 403 then authenticated 200), nested folders, back/forward/up/refresh, tree, breadcrumb, 215-file pagination, search across pages/grid, exact download; compact mobile drawer. Not mock screenshots. |
+| Android installation | AOSP Android 16/API 36 emulator booted using software CPU emulation. Installed 0.1.4 then 0.2.0 with the **same disposable test signer**; APK upgrade succeeded, package `io.lanbridge`, versionCode 6, versionName 0.2.0. This does **not** establish upgrade compatibility with an earlier publicly distributed signer. |
+| Native Android client | Actual app instrumentation using synthetic fixture transport: login, folder enumeration, HEAD length, exact HTTP Range, Android StorageManager proxy file descriptor seek, write refusal, separate saved peer session/disconnect. |
+| External file opening | Separate installed test reader received a read-only content URI grant, sought to a nonzero offset, read the expected bytes and refused write access. Actual Android framework test, not JVM simulation. Unsupported codecs and real installed players remain untested. |
+| Native Android explorer | Actual View click handlers on narrow and expanded Android surfaces: restore authenticated root, folder navigation, back/forward/up, collapsible lazy-loaded tree and tree navigation, list/grid toggle, current-folder search, close/reopen restores folder. Expanded-width side tree verified. UI captures below use actual production app views with synthetic data, not a mock. |
+| Android sharing host | Actual foreground ShareService and granted all-files access on disposable emulator, local interface URL/PIN, unauthenticated access denied, PIN authentication, list/access synthetic shared file and exact byte content, sharing stopped. |
+| Update policy | Anonymous public GitHub releases GET succeeded and published assets had digest metadata. JVM verifies exact URL and asset name, semver ordering, HTTPS host restrictions and digest shape. In-app Android install dialog and the distribution-signing continuity remain pending. |
+
+## Runtime defect found and fixed
+
+The initial Android instrumented URI-open test reproduced `FileNotFoundException: Not a whole file`: the provider returned an AssetFileDescriptor with a bounded declared length, causing ContentResolver.openFileDescriptor to reject it. The fix represents the entire proxy descriptor with `UNKNOWN_LENGTH`, while preserving actual file size through the proxy and metadata. The fixed app was installed again and passed both native seek and a separate installed reader's read-only URI test. Narrow and expanded Android View navigation plus Android host sharing were rerun after the final toolbar layout refinements.
+
+## Evidence and limitations
+
+[Recorded Android regression output](android-runtime-results.txt).
+
+- Android client instrumentation used a **test-only transport** for the sandboxed emulator's unreachable host TCP alias (ADB reverse plus a destination-specific guest test route, reverted afterwards; loopback fixture Host/Origin translated). Production app authentication, local-address checks and file-range implementation were not relaxed. This proves Android client/descriptor integration; it does not certify two physical devices on Wi-Fi or hotspot.
+- Android launcher/System UI ANRs during CPU-only emulation disrupted ordinary UI automation. The Android navigation regression therefore exercised actual production View handlers in the running app and captured its actual decor view. These are not simulated physical touch gestures or app-store/device compatibility guarantees.
+- Android host-service validation did use the production server bound to the emulator's actual local interface, with a temporary synthetic file; no real user's files were read.
+- Remaining: real Fold5/Tab S8 Ultra, Windows 11 and SteamOS use, multicast discovery and hotspot interoperability, actual media-player compatibility, physical input/rotation and in-app updater installation dialog.
+- The final compiled **unsigned** aligned candidate (not installable) has SHA-256 `988fff9954b432102c79a0d23d152c1e08af4d0a1274645af9d60ce265cdf961`. Its ZIP entries are byte-identical to the emulator-test-signed build. Distribution signing must be resolved before a release. No test signing key is distributed.
+
+## Actual Android views
+
+| Narrow explorer | Narrow folder tree |
+|---|---|
+| <img width="275" src="screenshots/android-phone.png" alt="Actual native explorer, synthetic files"> | <img width="275" src="screenshots/android-tree.png" alt="Actual native tree, synthetic files"> |
+
+![Expanded native explorer](screenshots/android-tablet.png)
 
 ## Reproduce
 
@@ -20,6 +46,7 @@ CHROMIUM_PATH=/path/to/chromium python tests/prototype_browser.py
 CHROMIUM_PATH=/path/to/chromium python tests/browser_login.py build/test
 CHROMIUM_PATH=/path/to/chromium python tests/browser_explorer.py
 ./build.sh
+./tests/build_android_runtime.sh
 ```
 
-The browser scripts require Python Playwright and local Chromium. The Android build uses JDK 21, official platform 36, build-tools 35.0.0, and an existing signing key when upgrading.
+Browser tests require Python Playwright and local Chromium. Android build requires JDK 21, official platform 36 and Build Tools 35.0.0. See [Android runtime regression instructions](../tests/android-runtime/README.md) for disposable-emulator-only test setup.

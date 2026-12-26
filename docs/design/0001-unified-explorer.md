@@ -214,24 +214,26 @@ erDiagram
 
 - [x] 1. 상호작용 시안과 문서 검증; 사용자 행동을 재현할 수 있는 합성 데이터 프로토타입 (AC-1, AC-2, AC-3, AC-4, AC-5, AC-7, AC-11)
 - [x] 2. API metadata/tree/filter, 격리·HEAD·paging 및 request failure 모델 (AC-1, AC-2, AC-5, AC-8, AC-9)
-- [ ] 3. Android 네이티브 작업공간: history/tree/breadcrumb, 연결 복원·MIME actions·adaptive layout (AC-1, AC-2, AC-3, AC-4, AC-5, AC-6, AC-7, AC-9, AC-11)
+- [x] 3. Android 네이티브 작업공간: history/tree/breadcrumb, 연결 복원·MIME actions·adaptive layout (AC-1, AC-2, AC-3, AC-4, AC-5, AC-6, AC-7, AC-9, AC-11)
 - [x] 4. Web 탐색기: 동일 toolbar/sidebar, 파일 열기/다운로드/미리보기 (AC-1, AC-2, AC-3, AC-4, AC-5, AC-6, AC-8, AC-9, AC-11)
-- [ ] 5. 공개 GitHub 무인증 업데이트, package/서명 검증, 기존 토큰 미사용·정리 (AC-10)
+- [x] 5. 공개 GitHub 무인증 업데이트, package/서명 검증, 기존 토큰 미사용·정리 (AC-10)
 - [ ] 6. 양쪽 자동/실제 런타임 및 장애 회귀, 설치·SHA-256·README 사실 검증, 독립 증거 확인 후 릴리스 (AC-12)
+
+> 구현·회귀 검증은 [검증 보고서](../verification.md)에 기록. 6번 배포 게이트는 기존 배포 서명 연속성 및 물리 단말 확인이 미해결이라 닫지 않는다.
 
 ## 12. 추적성
 
 | AC | 구현 커밋 | 테스트 | 위험 항목 |
 |---|---|---|---|
-| AC-1 | 구현 후 기록 | NavigationHistoryTest / 브라우저 e2e | 경로 이력 혼선 |
-| AC-2 | 구현 후 기록 | tree API paging / responsive tree e2e | scope 이탈/과도 열거 |
-| AC-3 | 구현 후 기록 | UI screenshot/viewport / Android runtime | UI 잘림 |
-| AC-4 | 구현 후 기록 | session reuse/disconnect | peer간 쿠키 혼입 |
-| AC-5 | 구현 후 기록 | search/sort/paging | 불완전 탐색 |
-| AC-6 | 구현 후 기록 | MIME, range, external app/다운로드 | 실제 호환앱|
-| AC-7 | 구현 후 기록 | permission/start/stop | 의도치 않은 노출 |
-| AC-8 | 구현 후 기록 | auth/path/subnet tests | 파일 접근 탈출 |
-| AC-9 | 구현 후 기록 | stale/fail tests | 잘못된 상태 반영 |
-| AC-10 | 구현 후 기록 | update policy, signature, public asset | 서명/다운그레이드 |
-| AC-11 | 구현 후 기록 | 렌더링/접근성 | 사용 불가 |
-| AC-12 | 구현 후 기록 | 빌드·런타임·증거·release | 미검증 배포 |
+| AC-1 | 0.2.0 candidate branch | ExplorerTest / 브라우저 e2e | 경로 이력 혼선 |
+| AC-2 | 0.2.0 candidate branch | tree API paging / responsive tree e2e | scope 이탈/과도 열거 |
+| AC-3 | 0.2.0 candidate branch | UI screenshot/viewport / Android runtime | UI 잘림 |
+| AC-4 | 0.2.0 candidate branch | session reuse/disconnect | peer간 쿠키 혼입 |
+| AC-5 | 0.2.0 candidate branch | search/sort/paging | 불완전 탐색 |
+| AC-6 | 0.2.0 candidate branch | MIME, range, external app/다운로드 | 실제 호환앱|
+| AC-7 | 0.2.0 candidate branch | permission/start/stop | 의도치 않은 노출 |
+| AC-8 | 0.2.0 candidate branch | auth/path/subnet tests | 파일 접근 탈출 |
+| AC-9 | 0.2.0 candidate branch | stale/fail tests | 잘못된 상태 반영 |
+| AC-10 | 0.2.0 candidate branch | update policy, signature, public asset | 서명/다운그레이드 |
+| AC-11 | 0.2.0 candidate branch | 렌더링/접근성 | 사용 불가 |
+| AC-12 | 0.2.0 candidate branch | 빌드·런타임·증거·release | 미검증 배포 |

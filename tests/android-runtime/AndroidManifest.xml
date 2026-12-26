@@ -2,4 +2,6 @@
  <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="36"/>
  <application android:label="LANE Disposable Instrumentation"/>
  <instrumentation android:name="io.lanbridge.RuntimeCheck" android:targetPackage="io.lanbridge" android:functionalTest="true"/>
+ <instrumentation android:name="io.lanbridge.ShareCheck" android:targetPackage="io.lanbridge" android:functionalTest="true"/>
+ <instrumentation android:name="io.lanbridge.NavigationCheck" android:targetPackage="io.lanbridge" android:functionalTest="true"/>
 </manifest>

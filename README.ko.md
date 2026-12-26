@@ -6,7 +6,7 @@
 
 LANE(구 LAN Bridge)는 Android 폰·태블릿의 저장소를 동일 로컬 네트워크에서 다른 Android 기기나 PC 브라우저로 탐색하는 도구입니다. 원본을 변경하지 않으며 외부 서버 릴레이나 클라우드 저장소가 필요하지 않습니다.
 
-> **0.2.0 개발 후보:** 실제 Chromium과 합성 파일시스템으로 웹 탐색기 검증을 완료했습니다. Android 런타임 검증은 아직 완료되지 않았으므로 안정 버전으로 주장하지 않습니다. [검증 기록](docs/verification.md)을 참고하세요.
+> **0.2.0 개발 후보:** 실제 Chromium과 Android 16 에뮬레이터에서 네이티브 탐색·공유 서비스·읽기 전용 파일 열기 검증을 통과했습니다. 배포 서명 연속성과 물리 단말 검증이 남아 안정 릴리스로 게시하지 않습니다. [검증 기록](docs/verification.md)을 참고하세요.
 
 ### 브라우저 탐색기
 
@@ -20,6 +20,18 @@ LANE(구 LAN Bridge)는 Android 폰·태블릿의 저장소를 동일 로컬 네
 <img src="docs/screenshots/web-mobile.png" width="360" alt="실제 모바일 브라우저 탐색기">
 
 </details>
+
+
+### Android 네이티브 탐색기
+
+| 폰: 파일 목록 | 폰: 접을 수 있는 트리 |
+|---|---|
+| <img width="275" src="docs/screenshots/android-phone.png" alt="실제 Android 파일 목록"> | <img width="275" src="docs/screenshots/android-tree.png" alt="실제 Android 폴더 트리"> |
+
+![실제 확장 화면 네이티브 탐색기](docs/screenshots/android-tablet.png)
+
+*실제 Android API 36 에뮬레이터에서 합성 저장소를 탐색한 네이티브 View 캡처입니다. 실기 사진이나 목업이 아닙니다.*
+
 
 ## 주요 기능
 
@@ -78,6 +90,7 @@ CHROMIUM_PATH=/path/to/chromium python tests/browser_explorer.py
 
 - [제품 기획과 수용 기준](docs/design/0001-unified-explorer.md)
 - [검증 결과와 제한](docs/verification.md)
+- [Android 런타임 회귀 테스트](tests/android-runtime/README.md)
 - [인터랙티브 디자인 시안](design/prototype/index.html) (합성 데이터만 사용하며 실제 제품 화면이 아님)
 
 업데이트 연속성을 위해 원래 저장소 URL 및 Android 패키지 ID를 유지합니다.

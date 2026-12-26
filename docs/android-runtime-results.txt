@@ -1,0 +1,69 @@
+LANE 0.2.0 — Android API 36 emulator runtime proof (2026-12-27)
+Synthetic fixture transport (client); actual guest interface (ShareCheck).
+UI checks invoke production View handlers, not physical touch.
+
+Initial URI regression (before fix):
+FAIL: java.io.FileNotFoundException: Not a whole file
+
+=== Final app build / runtime ===
+PASS installed Android 0.2.0
+PASS Android native login
+PASS Android folder enumeration
+PASS Android HEAD length
+PASS Android native exact HTTP Range
+PASS Android StorageManager proxy FD seek
+PASS Android provider refuses write
+PASS external reader requested with read-only URI grant
+PASS Android saved peer session
+PASS Android disconnect
+Runtime checks completed
+
+=== Final app build / reader ===
+LANE_TEST_READER: PASS: read-only seekable URI
+
+=== Final app build / phone ===
+PASS Android explorer renders root on restored connection
+PASS Android explorer folder row navigation
+PASS Android actual back control
+PASS Android actual forward control
+PASS Android actual up control
+PASS Android actual collapsible and lazy-loaded folder tree
+PASS Android actual folder tree navigation
+PASS Android grid toggle
+PASS Android search filter result
+PASS Android actual explorer close and reopen restores folder
+UI view checks completed
+
+=== Final app build / wide ===
+PASS Android explorer renders root on restored connection
+PASS Android explorer folder row navigation
+PASS Android actual back control
+PASS Android actual forward control
+PASS Android actual up control
+PASS Android expanded-width side tree
+PASS Android actual collapsible and lazy-loaded folder tree
+PASS Android actual folder tree navigation
+PASS Android grid toggle
+PASS Android search filter result
+PASS Android actual explorer close and reopen restores folder
+UI view checks completed
+
+=== Final app build / share ===
+PASS Android all-files access granted for disposable emulator
+PASS synthetic fixture folder created
+PASS Android local network interface
+PASS Android foreground share service URL and PIN
+PASS Android server rejects unauthenticated listing
+PASS Android server PIN authentication
+PASS Android server exact synthetic shared file bytes
+PASS Android foreground share service stops
+Share runtime checks completed
+
+JVM final build:
+TOTAL 24 passed
+TOTAL 7 passed
+TOTAL 12 passed
+TOTAL 10 passed
+TOTAL 16 passed
+TOTAL 16 passed
+No public release: prior distribution signing continuity unresolved.
