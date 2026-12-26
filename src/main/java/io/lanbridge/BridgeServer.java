@@ -122,7 +122,7 @@ public final class BridgeServer implements Closeable {
  private static String login(String message){return page("연결","<h1>기기 연결</h1><div class=panel><p>"+esc(message)+"</p><form method=post action=/login><label for=c>폰에 표시된 연결 코드</label><input id=c name=code type=password autocomplete=off inputmode=numeric pattern='[0-9]{8}' maxlength=8 required><button>연결하기</button></form></div>");}
  static String reason(int code){switch(code){case 200:return "OK";case 206:return "Partial Content";case 303:return "See Other";case 400:return "Bad Request";case 403:return "Forbidden";case 404:return "Not Found";case 405:return "Method Not Allowed";case 416:return "Range Not Satisfiable";case 431:return "Request Header Fields Too Large";case 500:return "Internal Server Error";default:return "Error";}}
  static void headers(OutputStream out,int code,String type,long len,String extra)throws IOException{
-  String s="HTTP/1.1 "+code+" "+reason(code)+"\r\nContent-Type: "+type+"\r\nContent-Length: "+len+"\r\nConnection: close\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\nReferrer-Policy: no-referrer\r\nContent-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; media-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'\r\n"+extra+"\r\n";
+  String s="HTTP/1.1 "+code+" "+reason(code)+"\r\nContent-Type: "+type+"\r\nContent-Length: "+len+"\r\nConnection: close\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\nReferrer-Policy: same-origin\r\nContent-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; media-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'\r\n"+extra+"\r\n";
   out.write(s.getBytes(StandardCharsets.ISO_8859_1));
  }
  static void html(OutputStream out,int status,String content,boolean head,String extra)throws IOException{
@@ -138,8 +138,8 @@ public final class BridgeServer implements Closeable {
    String remote=s.getInetAddress().getHostAddress();
    if(r.method.equals("POST")&&r.path.equals("/login")){
     String origin=r.headers.get("origin");
-    if(origin!=null&&!origin.equals("http://"+host)){html(out,403,"Forbidden",false,"");return;}
-    if(!"application/x-www-form-urlencoded".equals(r.headers.get("content-type"))){html(out,400,"Invalid form",false,"");return;}
+    if(origin!=null&&!origin.equals("http://"+host)){html(out,403,login("접속 출처 검증에 실패했습니다. 주소를 확인하고 다시 연결하세요."),false,"");return;}
+    if(r.headers.get("content-type")==null||!r.headers.get("content-type").split(";",2)[0].trim().equalsIgnoreCase("application/x-www-form-urlencoded")){html(out,400,"Invalid form",false,"");return;}
     int n;try{n=Integer.parseInt(r.headers.getOrDefault("content-length","0"));}catch(NumberFormatException e){n=-1;}
     if(n<1||n>100){html(out,400,"Invalid form",false,"");return;}
     byte[] b=new byte[n];new DataInputStream(in).readFully(b);
@@ -155,10 +155,15 @@ public final class BridgeServer implements Closeable {
     int query=path.indexOf('?');
     if(query>=0){
      String q=path.substring(query+1);path=path.substring(0,query);
-     if(!q.matches("page=[0-9]{1,6}")||!(path.equals("/")||path.startsWith("/browse/"))){html(out,404,"Not found",head,"");return;}
+     if(!q.matches("page=[0-9]{1,6}")||!(path.equals("/")||path.startsWith("/browse/")||path.equals("/api/list")||path.startsWith("/api/list/"))){html(out,404,"Not found",head,"");return;}
      pageIndex=Integer.parseInt(q.substring(5));
     }
     if(path.equals("/")){directory(out,store.root(),head,"/",pageIndex);return;}
+    if(path.equals("/api/list")){apiDirectory(out,store.root(),head,pageIndex);return;}
+    if(path.matches("/api/list/[a-f0-9]{24}")){
+     Entry e=lookup(path.substring("/api/list/".length()));if(e!=null&&e.dir){apiDirectory(out,e,head,pageIndex);return;}
+     html(out,404,"Folder unavailable",head,"");return;
+    }
     if(path.matches("/browse/[a-f0-9]{24}")||path.matches("/view/[a-f0-9]{24}")||path.matches("/file/[a-f0-9]{24}")||path.matches("/download/[a-f0-9]{24}")){
      String[] p=path.split("/");Entry e=lookup(p[2]);if(e==null){html(out,404,"Not found",head,"");return;}
      if(p[1].equals("browse")&&e.dir){directory(out,e,head,path,pageIndex);return;}
@@ -168,6 +173,25 @@ public final class BridgeServer implements Closeable {
    }catch(FileNotFoundException e){html(out,404,"File unavailable",head,"");return;}
    html(out,404,"Not found",head,"");
   }catch(IOException|RuntimeException ignored){}finally{sockets.remove(s);}
+ }
+ static String json(String value){
+  if(value==null)return "null";
+  StringBuilder out=new StringBuilder("\"");
+  for(int i=0;i<value.length();i++){char c=value.charAt(i);if(c=='\\'||c=='"')out.append('\\').append(c);else if(c<32)out.append(String.format(Locale.ROOT,"\\u%04x",(int)c));else out.append(c);}
+  return out.append('"').toString();
+ }
+ private void apiDirectory(OutputStream out,Entry dir,boolean head,int pageIndex)throws IOException{
+  List<Entry> children=store.list(dir);
+  children.sort(Comparator.comparing((Entry e)->!e.dir).thenComparing(e->e.name,String.CASE_INSENSITIVE_ORDER));
+  int maxPage=Math.max(0,(children.size()-1)/200);pageIndex=Math.min(pageIndex,maxPage);int from=pageIndex*200,to=Math.min(from+200,children.size());
+  StringBuilder data=new StringBuilder("{\"name\":").append(json(dir.name)).append(",\"total\":").append(children.size()).append(",\"page\":").append(pageIndex).append(",\"pages\":").append(maxPage+1).append(",\"entries\":[");
+  boolean first=true;
+  for(Entry e:children.subList(from,to)){
+   if(!first)data.append(',');first=false;
+   data.append("{\"id\":").append(json(register(e))).append(",\"name\":").append(json(e.name)).append(",\"dir\":").append(e.dir).append(",\"size\":").append(e.size).append(",\"mime\":").append(json(e.mime)).append('}');
+  }
+  data.append("]}");byte[] body=data.toString().getBytes(StandardCharsets.UTF_8);
+  headers(out,200,"application/json; charset=utf-8",body.length,"");if(!head)out.write(body);out.flush();
  }
  private void directory(OutputStream out,Entry dir,boolean head,String base,int pageIndex)throws IOException{
   List<Entry> children=store.list(dir);
@@ -185,7 +209,7 @@ public final class BridgeServer implements Closeable {
  }
  private static String safeType(String mime){
   if(mime==null)return "application/octet-stream";
-  switch(mime.toLowerCase(Locale.ROOT)){case "image/jpeg":case "image/png":case "image/webp":case "image/gif":case "video/mp4":case "video/webm":case "video/ogg":case "audio/mpeg":case "audio/mp4":case "audio/ogg":case "audio/wav":case "audio/flac":return mime.toLowerCase(Locale.ROOT);default:return "application/octet-stream";}
+  switch(mime.toLowerCase(Locale.ROOT)){case "image/jpeg":case "image/png":case "image/webp":case "image/gif":case "video/mp4":case "video/x-matroska":case "video/quicktime":case "video/3gpp":case "video/x-msvideo":case "video/mp2t":case "video/webm":case "video/ogg":case "audio/mpeg":case "audio/mp4":case "audio/ogg":case "audio/wav":case "audio/flac":return mime.toLowerCase(Locale.ROOT);default:return "application/octet-stream";}
  }
  private void viewer(OutputStream out,Entry e,String id,boolean head)throws IOException{
   String type=safeType(e.mime),src="/file/"+id;String content="<p><a href='/'>⌂ 홈</a></p><h1>"+esc(e.name)+"</h1><div class=panel>";

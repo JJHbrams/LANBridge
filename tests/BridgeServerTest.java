@@ -37,6 +37,7 @@ public class BridgeServerTest {
    URI u=URI.create(s.url());host=u.getAuthority();port=u.getPort();
    check(s.token().matches("[0-9]{8}"),"8-digit numeric connection code");
    check(req("GET","/","",null).code(403),"unauthenticated access denied");
+   check(req("GET","/api/list","",null).code(403),"native API unauthenticated denied");
    check(req("POST","/login","Content-Type: application/x-www-form-urlencoded\r\n","code="+(s.token().equals("00000000")?"11111111":"00000000")+"").code(403),"wrong code denied");
    check(req("POST","/login","Origin: http://foreign.example\r\nContent-Type: application/x-www-form-urlencoded\r\n","code="+s.token()).code(403),"foreign-origin login denied");
    Result login=req("POST","/login","Origin: http://"+host+"\r\nContent-Type: application/x-www-form-urlencoded\r\n","code="+s.token());
@@ -44,6 +45,10 @@ public class BridgeServerTest {
    String cookie="Cookie: "+login.header("Set-Cookie").split(";")[0]+"\r\n";
    Result dir=req("GET","/",cookie,null);
    check(dir.code(200)&&dir.body().contains("Test &lt;video&gt;.mp4")&&!dir.body().contains("Test <video>"),"directory list escapes names");
+   Result api=req("GET","/api/list?page=0",cookie,null);
+   check(api.code(200)&&api.header("Content-Type").startsWith("application/json")&&api.body().contains("Test <video>.mp4")&&api.body().contains("\"entries\""),"native file listing JSON");
+   check(req("GET","/api/list/../../secret",cookie,null).code(404),"native path escape denied");
+   check(dir.header("Referrer-Policy").equals("same-origin"),"browser form origin preserved");
    check(req("GET","/?page=1",cookie,null).code(200),"directory pagination route");
    java.util.regex.Matcher m=java.util.regex.Pattern.compile("/view/([a-f0-9]{24})'>[^<]*Test &lt;video&gt;").matcher(dir.body());if(!m.find())throw new AssertionError("missing video ID");
    String id=m.group(1);m=java.util.regex.Pattern.compile("/view/([a-f0-9]{24})'>[^<]*report.html").matcher(dir.body());if(!m.find())throw new AssertionError("missing HTML ID");String htmlid=m.group(1);

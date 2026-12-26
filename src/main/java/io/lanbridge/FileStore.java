@@ -47,6 +47,11 @@ final class FileStore implements BridgeServer.Store {
   String n=name.toLowerCase(Locale.ROOT);
   if(n.endsWith(".mp4")||n.endsWith(".m4v"))return "video/mp4";
   if(n.endsWith(".webm"))return "video/webm";
+  if(n.endsWith(".mkv"))return "video/x-matroska";
+  if(n.endsWith(".mov"))return "video/quicktime";
+  if(n.endsWith(".3gp"))return "video/3gpp";
+  if(n.endsWith(".avi"))return "video/x-msvideo";
+  if(n.endsWith(".ts"))return "video/mp2t";
   if(n.endsWith(".ogv"))return "video/ogg";
   if(n.endsWith(".mp3"))return "audio/mpeg";
   if(n.endsWith(".m4a"))return "audio/mp4";
