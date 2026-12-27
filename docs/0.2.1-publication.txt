@@ -1,0 +1,15 @@
+LANE 0.2.1 publication — 2026-12-27 KST
+
+Verified source tag: 1413608ea47092135db36ec8a4959b43e8d7e374
+Verification-only workflow: https://github.com/JJHbrams/LANBridge/actions/runs/52047390147 (success)
+Publication workflow: https://github.com/JJHbrams/LANBridge/actions/runs/52047490889 (success)
+Anonymous latest API confirmed v0.2.1, non-draft, non-prerelease.
+https://github.com/JJHbrams/LANBridge/releases/tag/v0.2.1
+
+LANBridge-0.2.1.apk — 226399 bytes
+SHA-256: 12c6385505487302896320930fb63597d6ab0d8a6f3bbd50923300f283f6728b
+Public cert SHA-256: 784aaf71a02db201ed5c9a3dd214cef676a32b34194381360ad7a84eede63f26
+Public download digest and official apksigner verified.
+Package io.lanbridge; 0.2.0/versionCode 6 -> 0.2.1/versionCode 7 (same signer).
+All 12 non-signature APK payload entries equal the emulator-tested development APK; signature-specific entry differs as expected.
+No physical-device upgrade or media compatibility claims.
