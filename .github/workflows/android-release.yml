@@ -1,0 +1,95 @@
+name: LANE Android release
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish a verified APK to GitHub Releases
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lane-android-release
+  cancel-in-progress: false
+
+jobs:
+  sign:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    environment: lane-release
+    permissions:
+      contents: write
+    steps:
+      - name: Check out the exact source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Set up pinned toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -x "$JAVA_HOME_21_X64/bin/java"
+          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
+          mkdir -p toolchain
+          setup=$(mktemp -d "$RUNNER_TEMP/lane-sdk.XXXXXX")
+          trap 'rm -rf "$setup"' EXIT
+          curl -fsSL --retry 2 --max-time 180 https://dl.google.com/android/repository/build-tools_r35_linux.zip -o "$setup/bt.zip"
+          curl -fsSL --retry 2 --max-time 180 https://dl.google.com/android/repository/platform-36_r02.zip -o "$setup/platform.zip"
+          printf '%s\n' "2cfaa0bbb2336e9ec18ed3ecea84fa2e2af607bc  $setup/bt.zip" "2c1a80dd4d9f7d0e6dd336ec603d9b5c55a6f576  $setup/platform.zip" | sha1sum -c
+          unzip -q "$setup/bt.zip" -d toolchain
+          unzip -q "$setup/platform.zip" -d toolchain
+      - name: Run JVM regression
+        run: ./test.sh
+      - name: Build and verify the distribution APK
+        shell: bash
+        env:
+          SIGNING_KEY_B64: ${{ secrets.LANE_SIGNING_KEY_B64 }}
+          SIGNING_PASSWORD: ${{ secrets.LANE_SIGNING_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          : "${SIGNING_KEY_B64:?Missing distribution key}"
+          : "${SIGNING_PASSWORD:?Missing distribution password}"
+          work=$(mktemp -d "$RUNNER_TEMP/lane-signing.XXXXXX")
+          trap 'rm -rf "$work"' EXIT
+          printf '%s' "$SIGNING_KEY_B64" | base64 --decode > "$work/distribution.p12"
+          printf '%s\n' "$SIGNING_PASSWORD" > "$work/password.txt"
+          unset SIGNING_KEY_B64 SIGNING_PASSWORD
+          LANBRIDGE_KEYSTORE="$work/distribution.p12" LANBRIDGE_KEY_PASSWORD_FILE="$work/password.txt" ./build.sh --release
+          version=$(sed -n 's/.*android:versionName="\([^"]*\)".*/\1/p' src/main/AndroidManifest.xml)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          apk="dist/release/LANBridge-$version.apk"
+          bt=toolchain/android-15
+          scripts/verify-release-signer.sh "$apk" "$bt/apksigner"
+          "$bt/aapt" dump badging "$apk" > "$work/badging.txt"
+          grep -m1 "^package: name='io.lanbridge'.*versionName='$version'" "$work/badging.txt"
+          sha256sum "$apk"
+          echo "LANE_VERSION=$version" >> "$GITHUB_ENV"
+          echo "LANE_APK=$apk" >> "$GITHUB_ENV"
+      - name: Publish only a verified release
+        if: inputs.publish
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="v$LANE_VERSION"
+          notes="docs/releases/$tag.md"
+          test -s "$notes"
+          test -s "$LANE_APK"
+          # Never overwrite existing releases, tags or assets.
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release already exists" >&2; exit 1
+          fi
+          test -z "$(git ls-remote --tags origin "refs/tags/$tag")"
+          gh release create "$tag" "$LANE_APK" --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" --title "LANE $LANE_VERSION" --notes-file "$notes"
+          # The draft is not visible publicly until its uploaded digest is verified.
+          expected="sha256:$(sha256sum "$LANE_APK" | cut -d' ' -f1)"
+          release_id=$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json databaseId --jq ".databaseId")
+          [[ "$release_id" =~ ^[0-9]+$ ]]
+          actual=$(gh api "repos/$GITHUB_REPOSITORY/releases/$release_id" --jq ".assets[] | select(.name == \"LANBridge-$LANE_VERSION.apk\" and .state == \"uploaded\") | .digest")
+          test "$expected" = "$actual"
+          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --latest

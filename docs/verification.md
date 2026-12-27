@@ -1,6 +1,6 @@
 # LANE 0.2.0 verification
 
-**Release gate: API 36 emulator functional checks passed; distribution-signing continuity and real-device validation are pending.** No physical Galaxy Fold, Galaxy Tab, Windows or SteamOS device was tested. The APK has not been published as a release.
+**Release gate: API 36 emulator functional checks passed; the one-time distribution-key migration and real-device validation are tracked separately.** No physical Galaxy Fold, Galaxy Tab, Windows or SteamOS device was tested. See GitHub Releases for publication status.
 
 ## Results (2026-12-27)
 
@@ -18,7 +18,7 @@
 
 ## Distribution signer gate (additional check)
 
-The actual public 0.1.3 APK and privately supplied 0.1.4 APK were both re-verified with Android Build Tools 35.0.0. They have the same single certificate fingerprint. The release-only gate now rejects missing or mismatching keys and only exposes a release artifact after verification. See [release signing and verification](release-signing.md). This does not recover the private key or prove an upgrade from a distributed APK.
+The actual public 0.1.3 APK and privately supplied 0.1.4 APK were both re-verified with Android Build Tools 35.0.0. They have the same single certificate fingerprint. The release-only gate now rejects missing or mismatching keys and only exposes a release artifact after verification. See [release signing and verification](release-signing.md). This was the historical pre-migration check. The original private key was not recovered; the owner approved a one-time migration to a new pinned signer. See [current release signing](release-signing.md). Earlier distributed APKs cannot be upgraded in place to the new signer.
 
 ## Android 17 / API 37 compatibility attempt
 
@@ -38,7 +38,7 @@ The initial Android instrumented URI-open test reproduced `FileNotFoundException
 - Android launcher/System UI ANRs during CPU-only emulation disrupted ordinary UI automation. The Android navigation regression therefore exercised actual production View handlers in the running app and captured its actual decor view. These are not simulated physical touch gestures or app-store/device compatibility guarantees.
 - Android host-service validation did use the production server bound to the emulator's actual local interface, with a temporary synthetic file; no real user's files were read.
 - Remaining: real Fold5/Tab S8 Ultra, Windows 11 and SteamOS use, multicast discovery and hotspot interoperability, actual media-player compatibility, physical input/rotation and in-app updater installation dialog.
-- The final compiled **unsigned** aligned candidate (not installable) has SHA-256 `988fff9954b432102c79a0d23d152c1e08af4d0a1274645af9d60ce265cdf961`. Its ZIP entries are byte-identical to the emulator-test-signed build. Distribution signing must be resolved before a release. No test signing key is distributed.
+- The earlier pre-icon compiled **unsigned** aligned candidate (not installable) has SHA-256 `988fff9954b432102c79a0d23d152c1e08af4d0a1274645af9d60ce265cdf961`. Its ZIP entries are byte-identical to the emulator-test-signed build. This records the earlier candidate only. The final release is built from the current source and verified against the new distribution certificate. No test signing key is distributed.
 
 ## Actual Android views
 

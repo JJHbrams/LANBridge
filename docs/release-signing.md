@@ -1,18 +1,22 @@
 # Distribution signing
 
-## Current gate
+## Permanent release identity from 0.2.0
 
-Release continuity is pinned to the **public certificate** in [scripts/release-cert.sha256](../scripts/release-cert.sha256). The actual public v0.1.3 APK and v0.1.4 APK previously supplied separately were independently verified by the official Android Build Tools 35.0.0 tool `apksigner verify --verbose --print-certs`. Each verifies with APK Signature Scheme v3 and exactly one signer; both report the same certificate SHA-256 digest:
+The owner approved a one-time signing-identity migration after the original private key was lost. The app package remains `io.lanbridge`; every future release must match the **public certificate fingerprint** in [scripts/release-cert.sha256](../scripts/release-cert.sha256). The previous 0.1.x certificate cannot sign updates without its private key. Users of 0.1.x must reinstall once; saved connections and settings may be lost. Do not replace the new pin to make a build pass.
 
-```text
-63dd846ead66b26e74342ba125e207df9be125be435137bd7ac0850737cf2504
-```
+## Build and release from any development entry point
 
-Public v0.1.3 GitHub asset file SHA-256 (different from the certificate fingerprint): `4b583f5fd2f17e594a9e7171d2410300043248b0db3c2587e7da9f04cd994e4a`.
+Codex, Dot, local CLI, IDE and other development sessions use the same repository and the same central [GitHub Actions workflow](../.github/workflows/android-release.yml). Do not copy the private signing key to each machine.
 
-A certificate and an APK do not contain the private signing key. The original private key is not currently available; **distribution remains blocked**. The repository pin must not be replaced merely to make a build pass. A deliberate signing-identity migration would require owner approval, a durable protected key and a migration plan; uninstalling can delete saved peers and settings. The package name remains `io.lanbridge`.
+1. Commit tested code, increase Android versionCode/versionName as needed, and add version-specific release notes under `docs/releases/v<version>.md`.
+2. Review/merge to main. Only main can access the restricted `lane-release` GitHub Actions environment, which stores the encrypted signing inputs as secrets.
+3. Manually run **LANE Android release** on main with Publish unchecked for a verification build. The job checks the SDK, JVM regression, existing keystore certificate, package/version and signed APK certificate; it prints the APK digest but no secret.
+4. Run again with Publish selected only when release is authorized. The exact version and tag are derived from the manifest. The verified APK is uploaded as a draft; the uploaded digest is checked before publication. No existing tag or release is overwritten.
+5. Check anonymous release discovery, download and APK signer. For later versions test an actual previously distributed APK signed by this pinned identity → candidate, including saved peers and folder state. Physical-device and updater installation behavior require separate verification.
 
-## Build modes
+The workflow is manually triggered, not a pull-request or arbitrary branch signing service. The public repository contains only code, the public certificate fingerprint, and documentation. The encrypted PKCS12 backup is in the owner's private cloud storage; its strong password is kept separately in the restricted Actions environment and password-only recovery environment. The latter is not referenced by routine workflows and has a dedicated recovery branch restriction. The backup is not useful without its password; preserve an additional offline password-manager copy if full recovery independent of the GitHub account is required. Do not publish, print or commit private credentials. For an intentional recovery, restore the encrypted backup and password in a protected owner-approved environment, export the public certificate and compare it with the existing pin **before** reconfiguring signing. Never substitute a new key.
+
+## Local builds
 
 ```sh
 ./build.sh --dev
@@ -20,30 +24,21 @@ A certificate and an APK do not contain the private signing key. The original pr
 # Development-only: auto-create a default local disposable key.
 # If an explicit keystore path is missing, both modes fail.
 
-# Run only with the recovered, existing distribution key and its password file.
+# Authorized recovery/signing environments only:
 LANBRIDGE_KEYSTORE=/secure/persistent/distribution.p12 \
 LANBRIDGE_KEY_PASSWORD_FILE=/secure/persistent/password.txt \
 ./build.sh --release
-# Output (only on successful certificate and APK verification):
-# dist/release/LANBridge-0.2.0.apk
+# Output only after certificate verification: dist/release/LANBridge-<version>.apk
 ```
 
-The release checks an existing keystore's certificate before compiling, verifies the APK signature and exact signer after signing into a temporary directory, and only then moves the verified APK to the release path. Release builds never generate a key or fall back to a developer key. If an output for the same version already exists, archive it deliberately before rebuilding. Keystore and password file must be protected and durably backed up outside the public source tree.
+Release builds never create a key or fall back to a developer key. They check the existing keystore certificate before compiling, then verify APK integrity and signer before exposing a final release artifact. If an output for the same version exists, archive it deliberately before rebuilding.
 
-## Regression and publication checklist
+## Historical baseline and regression
+
+The actual public v0.1.3 and privately delivered v0.1.4 APKs were verified with Android Build Tools 35.0.0: v3, one signer, SHA-256 certificate fingerprint `63dd846ead66b26e74342ba125e207df9be125be435137bd7ac0850737cf2504`. See [historical gate results](release-signing-results.txt). That certificate is no longer the distribution pin. The current regression takes APKs bearing the **new** pinned certificate:
 
 ```sh
-./tests/release_signing.sh /path/to/public-0.1.3.apk /path/to/delivered-0.1.4.apk
+./tests/release_signing.sh /path/to/current-distribution.apk
 ```
 
-The regression actually builds an isolated dev APK and tests missing-key/password rejection, unrelated-key rejection, signed-but-unrelated APK rejection, unsigned rejection, and a positive control with a disposable signer **in a temporary copy only**. It never alters the repository pin or uses a production key. See [recorded gate results](release-signing-results.txt).
-
-Before publishing with the real recovered signing key:
-
-1. Verify the release APK signature and signer again using `scripts/verify-release-signer.sh APK APKSIGNER`.
-2. Test the actual earlier distributed APK → candidate on a disposable emulator, including saved peer/folder state. Same-disposable-key upgrades do not qualify.
-3. Preserve the updater's exact tag `v0.2.0` and asset filename `LANBridge-0.2.0.apk` even though the display name is LANE.
-4. Check anonymous release discovery, digest, download and in-app system installation from the **earlier** APK.
-5. Keep physical-device and network/codec claims separate from emulator tests.
-
-No release, signing-identity change, or actual distributed-APK upgrade has been completed.
+It performs positive checks and negative missing-key/password, unrelated-key and unsigned-APK checks in a disposable workspace. The synthetic positive control does not use a production key.

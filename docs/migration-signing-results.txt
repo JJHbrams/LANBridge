@@ -1,0 +1,30 @@
+LANE 0.2.0 signature migration — 2026-12-27 KST
+
+Owner authorized one-time new distribution identity after original key loss.
+New public certificate SHA-256:
+784aaf71a02db201ed5c9a3dd214cef676a32b34194381360ad7a84eede63f26
+
+Verification:
+- Protected GitHub Actions environment lane-release allows main only.
+- Signing inputs saved as encrypted environment secrets; no source credentials.
+- Password-only separate recovery environment configured with dedicated
+  recovery-branch policy; ordinary release never accesses it.
+- Encrypted PKCS12 written to owner's private Drive, ownership/no sharing
+  and matching SHA-256 checksum independently verified via metadata.
+  Wrong password rejected locally. No password placed beside the Drive key.
+- Actual prior public v0.1.3 APK verified with its older certificate. New
+  release gate correctly rejects it; in-place upgrade intentionally not
+  supported in this one-time migration.
+- New local release build: APK signature verified, exactly one signer and
+  matching pinned certificate. io.lanbridge, versionCode 6, versionName 0.2.0,
+  minSdk 30, targetSdk 36.
+- JVM regression: 24 + 7 + 12 + 10 + 16 + 16 = 85 passed.
+- New adaptive, monochrome and notification icons: actual AAPT2 compile/link
+  succeeded. Actual physical launcher remains untested.
+- Real SDK signing regression: all checks passed (positive current
+  distribution APK; missing/mismatching key, password, signed-unrelated
+  APK and unsigned APK rejection; isolated disposable positive control).
+- CI workflow repeats signing from a clean runner using durable secrets;
+  publication and anonymous verification must be confirmed separately.
+
+No private signing material or secret values in this record.

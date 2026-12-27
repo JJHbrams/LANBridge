@@ -6,7 +6,7 @@
 
 LANE (formerly LAN Bridge) shares files from an Android phone or tablet directly over your local network. Browse on another Android device with the native explorer, or open the sharing address in a desktop browser. Originals remain read-only. No relay or cloud storage is required.
 
-> **0.2.0 development candidate:** real Chromium and Android 16 emulator checks passed, including native navigation, foreground sharing and read-only seekable file opening. Distribution signing and physical-device validation are still pending; this is not a stable release. See [verification](docs/verification.md).
+> **0.2.0:** real Chromium and Android 16 emulator checks passed, including native navigation, foreground sharing and read-only seekable file opening. Android 17 installation was verified; physical-device and live Android 17 LAN validation remain pending. See [verification](docs/verification.md). **One-time reinstall from older versions required** because the distribution signer changed.
 
 ### Browser explorer
 
@@ -46,7 +46,7 @@ LANE (formerly LAN Bridge) shares files from an Android phone or tablet directly
 
 ## Quick start
 
-1. Install an APK from an existing [GitHub release](https://github.com/JJHbrams/LANBridge/releases). For the redesigned version, wait for its verified release.
+1. Install the verified APK from [GitHub Releases](https://github.com/JJHbrams/LANBridge/releases). For 0.1.x users, record needed settings and reinstall once when migrating to 0.2.0.
 2. On the sharing Android device, open **Share** (공유), choose the network and share scope, and start sharing. Explicitly grant the Android storage permission if you choose whole shared storage.
 3. On another Android device, open **Devices** (기기), discover the server or enter its IPv4 address. Enter the displayed 8-digit connection code. Explore saved sessions in **Files** (파일).
 4. On Windows or Linux, open the address displayed by the sharing device in a browser, enter the same code, then explore and download.
@@ -58,7 +58,7 @@ LANE (formerly LAN Bridge) shares files from an Android phone or tablet directly
 - This is a read-only file browser, **not** SMB/WebDAV, an internet server, filesystem mount, synchronization tool or remote device controller.
 - The host scope is restricted to accessible shared storage; Android/data, Android/obb, system files and app-private files are not shared.
 - Discovery depends on network multicast and device isolation. If discovery is blocked, use the displayed local IP. Some hotspot/router configurations may prevent direct communication.
-- Android APK updates require the same signer and package ID (`io.lanbridge`); the original 0.1.0 APK was signed differently and cannot be updated in place. Do not uninstall a working app without considering stored connections/settings.
+- Android APK updates require the same signer and package ID (`io.lanbridge`); the 0.1.x APKs use a different certificate from 0.2.0 and cannot be updated in place. This one-time migration requires reinstalling; saved connections/settings will be removed. Future releases must use the pinned 0.2.0 signer.
 - Android 11+ is the declared minimum SDK; Galaxy Fold5, Tab S8 Ultra, Windows 11, and SteamOS are target devices, not a certified hardware compatibility list.
 
 ## Architecture
