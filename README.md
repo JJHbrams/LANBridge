@@ -28,6 +28,8 @@ LANE (formerly LAN Bridge) shares files from an Android phone or tablet directly
 
 ### Android native explorer
 
+![Actual 0.2.1 Android native preview grid](docs/screenshots/android-preview-grid.png)
+
 | Phone: file list | Phone: collapsible folder tree |
 |---|---|
 | <img width="275" src="docs/screenshots/android-phone.png" alt="Actual production Android file list"> | <img width="275" src="docs/screenshots/android-tree.png" alt="Actual production Android folder tree"> |

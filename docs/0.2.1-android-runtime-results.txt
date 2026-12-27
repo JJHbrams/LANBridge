@@ -1,0 +1,33 @@
+LANE 0.2.1 — real Android API 36 runtime regression, 2026-12-27 KST
+Official AOSP emulator, software CPU emulation, disposable test signer.
+
+Initial run: actual PNG preview succeeded; H.264 frame extraction failed.
+Fixed file-descriptor-backed media extraction, small-frame and scaled fallback paths, then rebuilt and re-ran.
+
+PASS private synthetic fixture directory
+PASS synthetic image encoded
+PASS actual Android downscaled PNG to bounded JPEG
+PASS actual image content preserved
+PASS actual Android scaled MP4 video frame to JPEG
+PASS video frame pixel content preserved
+PASS invalid image gracefully falls back
+PASS actual Android host PIN authenticated
+PASS image/video IDs advertised
+PASS real guest thumbnail authorization
+PASS real host video thumbnail endpoint
+PASS thumbnail response bounded
+PASS actual native flat button style disables default shadow
+Thumbnail runtime checks completed
+
+
+Client runtime with synthetic fixture, test-only ADB reverse / endpoint route; production checks unchanged:
+PASS native actual photo image fetched
+PASS native actual video thumbnail + indicator
+PASS native corrupt media and PDF fallback glyphs
+PASS native grid keeps media previews
+PASS native preview view captured
+Native preview UI checks completed
+
+
+Actual native View screenshot captured. Emulator stopped and fixture route reverted.
+Physical network, hardware-specific codecs, and real update installation remain distinct checks.

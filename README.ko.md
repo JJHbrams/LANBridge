@@ -28,6 +28,8 @@ LANE(구 LAN Bridge)는 Android 폰·태블릿의 저장소를 동일 로컬 네
 
 ### Android 네이티브 탐색기
 
+![실제 0.2.1 Android 네이티브 미리보기 격자](docs/screenshots/android-preview-grid.png)
+
 | 폰: 파일 목록 | 폰: 접을 수 있는 트리 |
 |---|---|
 | <img width="275" src="docs/screenshots/android-phone.png" alt="실제 Android 파일 목록"> | <img width="275" src="docs/screenshots/android-tree.png" alt="실제 Android 폴더 트리"> |
