@@ -6,9 +6,13 @@
 
 LANE (formerly LAN Bridge) shares files from an Android phone or tablet directly over your local network. Browse on another Android device with the native explorer, or open the sharing address in a desktop browser. Originals remain read-only. No relay or cloud storage is required.
 
-> **0.2.0:** real Chromium and Android 16 emulator checks passed, including native navigation, foreground sharing and read-only seekable file opening. Android 17 installation was verified; physical-device and live Android 17 LAN validation remain pending. See [verification](docs/verification.md). **One-time reinstall from older versions required** because the distribution signer changed.
+> **0.2.1:** flat tabs and folder tree, lazy local image/video thumbnails, and format-specific file icons in native Android and web. See [current verification](docs/0.2.1-verification.md). The same fixed signer as 0.2.0 is used; 0.2.0 can update in place. Legacy 0.1.x requires a one-time reinstall.
 
 ### Browser explorer
+
+![Actual 0.2.1 preview grid, synthetic fixtures](docs/screenshots/web-preview-grid.png)
+
+*Production browser UI with synthetic JPEG preview responses and format marks, not personal photos or a design mock.*
 
 ![Actual production browser explorer, synthetic test storage](docs/screenshots/web-desktop.png)
 
@@ -38,6 +42,7 @@ LANE (formerly LAN Bridge) shares files from an Android phone or tablet directly
 | Feature | Behavior |
 |---|---|
 | File workspace | Collapsible lazy folder tree, breadcrumb, back/forward, up, home, refresh; list/grid, folder-scoped search and sorting. |
+| Media thumbnails | Generated on the sharing Android device as bounded JPEGs, requested lazily for visible media. Unsupported/older-host items retain format icons; no original image/video download for thumbnails. |
 | Android connection | Saved, separately managed authenticated connections; reopen a workspace without re-entering its code while the server session remains valid. |
 | File open | Android uses compatible installed apps through read-only, seekable content URIs. Browser supports common media previews or download; compatibility depends on browser/installed apps. |
 | Sharing | Entire accessible shared storage by default (permission required), or choose a single local folder. System and protected app storage are excluded. |
@@ -58,7 +63,7 @@ LANE (formerly LAN Bridge) shares files from an Android phone or tablet directly
 - This is a read-only file browser, **not** SMB/WebDAV, an internet server, filesystem mount, synchronization tool or remote device controller.
 - The host scope is restricted to accessible shared storage; Android/data, Android/obb, system files and app-private files are not shared.
 - Discovery depends on network multicast and device isolation. If discovery is blocked, use the displayed local IP. Some hotspot/router configurations may prevent direct communication.
-- Android APK updates require the same signer and package ID (`io.lanbridge`); the 0.1.x APKs use a different certificate from 0.2.0 and cannot be updated in place. This one-time migration requires reinstalling; saved connections/settings will be removed. Future releases must use the pinned 0.2.0 signer.
+- Android APK updates require the same signer and package ID (`io.lanbridge`); the 0.1.x APKs use a different certificate from 0.2.0 and cannot be updated in place. This one-time migration requires reinstalling; saved connections/settings will be removed. 0.2.1 and future releases use the pinned 0.2.0 signer with increasing Android versionCode.
 - Android 11+ is the declared minimum SDK; Galaxy Fold5, Tab S8 Ultra, Windows 11, and SteamOS are target devices, not a certified hardware compatibility list.
 
 ## Architecture
@@ -84,6 +89,8 @@ The server binds to the selected local interface. Folder and file IDs are opaque
 # With Playwright and Chromium installed:
 CHROMIUM_PATH=/path/to/chromium python tests/browser_login.py build/test
 CHROMIUM_PATH=/path/to/chromium python tests/browser_explorer.py
+CHROMIUM_PATH=/path/to/chromium python tests/browser_previews.py
+python3 tests/upgrade_gate.py
 ```
 
 Build: JDK 21; Android SDK platform 36 and Build Tools 35.0.0. Development builds use `dist/dev/`; only the default development build may create a local test key. Release builds require the existing distribution keystore and verify its pinned certificate before and after signing. See [release signing and verification](docs/release-signing.md). Never commit signing material or authentication tokens.

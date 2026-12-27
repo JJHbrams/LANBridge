@@ -19,7 +19,7 @@ Use the same disposable key for both app versions (if testing an upgrade), the i
 ./test.sh
 ./build.sh --dev
 ./tests/build_android_runtime.sh
-adb install -r dist/dev/LANBridge-0.2.0.apk
+adb install -r dist/dev/LANBridge-0.2.1.apk
 adb install -r build/android-runtime/instrument/instrument.apk
 adb install -r build/android-runtime/reader/reader.apk
 python -u tests/android-runtime/fixture_relay.py
@@ -62,3 +62,9 @@ adb shell am instrument -w -e disposable 1 -e pin <fixture-pin> io.lanbridge.run
 The test navigates Fixture → Movies → Travel → Back, then changes the actual display from narrow to expanded and back, checking the current folder, enabled Forward action, side tree/drawer mode and unchanged session cookie before traversing Forward. It resets display overrides at exit. Do not run on a personal phone, tablet or a non-disposable emulator.
 
 The API 37 run so far verified installation but could not start the authenticated navigation sequence because the virtual Wi-Fi lacked a usable IPv4 address. The updated test now reports this prerequisite explicitly, and compiles with the official SDK. See [Android 17 attempt results](../../docs/android17-runtime-results.txt).
+
+### 0.2.1 native thumbnails
+
+Run `adb shell am instrument -w io.lanbridge.runtimecheck/io.lanbridge.ThumbnailCheck` on a disposable emulator. It creates a local colored PNG and tiny synthetic blue H.264 test video, generates real Android scaled JPEG previews, checks pixels and host authentication, and verifies a flat Button has no default elevation. No personal files or network fixture required.
+
+With an authenticated synthetic LAN fixture and virtual IPv4 interface, run `adb shell am instrument -w -e pin <fixture-pin> io.lanbridge.runtimecheck/io.lanbridge.PreviewUiCheck` for actual client list/grid preview loading. The browser fixture supplies synthetic JPEGs on the preview endpoint to exercise transport and UI; the host decoder test separately covers actual media extraction.

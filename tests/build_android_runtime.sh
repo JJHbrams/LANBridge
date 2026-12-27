@@ -29,4 +29,4 @@ build_one() {
  printf 'Built %s\n' "$dir/$name.apk"
 }
 build_one reader tests/android-viewer/AndroidManifest.xml tests/android-viewer/Reader.java
-build_one instrument tests/android-runtime/AndroidManifest.xml tests/android-runtime/{RuntimeCheck,ShareCheck,NavigationCheck,ResizeCheck}.java
+build_one instrument tests/android-runtime/AndroidManifest.xml tests/android-runtime/{RuntimeCheck,ShareCheck,NavigationCheck,ResizeCheck,ThumbnailCheck,PreviewUiCheck}.java

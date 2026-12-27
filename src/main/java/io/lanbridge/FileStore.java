@@ -64,8 +64,11 @@ final class FileStore implements BridgeServer.Store {
   if(n.endsWith(".webp"))return "image/webp";
   return "application/octet-stream";
  }
+ File checkedFile(BridgeServer.Entry e)throws IOException{
+  File file=new File(e.key);owner(file);if(e.dir||!file.isFile()||!file.canRead())throw new FileNotFoundException();return file;
+ }
  public BridgeServer.FileHandle open(BridgeServer.Entry e)throws IOException{
-  File file=new File(e.key);owner(file);if(!file.isFile())throw new FileNotFoundException();
+  File file=checkedFile(e);
   final RandomAccessFile f=new RandomAccessFile(file,"r");
   return new BridgeServer.FileHandle(){
    public long length()throws IOException{return f.length();}

@@ -10,6 +10,8 @@ import java.util.concurrent.*;
 /** Deliberately narrow, read-only HTTP/1.1 server. No outbound connections. */
 public final class BridgeServer implements Closeable {
  public interface WebAssets {byte[] read(String name)throws IOException;}
+ public interface ThumbnailSource {byte[] render(Entry entry)throws IOException;}
+ public static final int MAX_THUMBNAIL_BYTES=128*1024;
  public interface Store {
   Entry root() throws IOException;
   List<Entry> list(Entry dir) throws IOException;
@@ -31,6 +33,8 @@ public final class BridgeServer implements Closeable {
  }
  private final Store store;
  private final WebAssets webAssets;
+ private final ThumbnailSource thumbnailSource;
+ private final Semaphore thumbnailSlots=new Semaphore(2);
  private final InetAddress ip;
  private final int prefix;
  private final ServerSocket listener;
@@ -51,7 +55,10 @@ public final class BridgeServer implements Closeable {
  }
  public BridgeServer(Store store,InetAddress ip,int prefix,int port) throws IOException {this(store,ip,prefix,port,null);}
  public BridgeServer(Store store,InetAddress ip,int prefix,int port,WebAssets assets) throws IOException {
-  this.webAssets=assets;this.store=store;this.ip=ip;this.prefix=prefix;
+  this(store,ip,prefix,port,assets,null);
+ }
+ public BridgeServer(Store store,InetAddress ip,int prefix,int port,WebAssets assets,ThumbnailSource thumbnails) throws IOException {
+  this.webAssets=assets;this.thumbnailSource=thumbnails;this.store=store;this.ip=ip;this.prefix=prefix;
   if(!(ip instanceof Inet4Address)||prefix<1||prefix>32)throw new IOException("IPv4 subnet required");
   listener=new ServerSocket();listener.setReuseAddress(true);listener.bind(new InetSocketAddress(ip,port),16);
   host=ip.getHostAddress()+":"+listener.getLocalPort();
@@ -140,7 +147,7 @@ public final class BridgeServer implements Closeable {
    +"*{box-sizing:border-box}body{margin:0;background:#eff5f2;color:#123c3e;font:16px system-ui,sans-serif}header{background:#143f45;color:white;padding:22px 6vw;font-size:20px;font-weight:700}main{max-width:1000px;margin:24px auto;padding:0 18px}h1{font-size:26px}a{color:#115d59;text-decoration:none}a:hover{text-decoration:underline}.sub{color:#47706c}.panel,.row{background:white;padding:16px;border:1px solid #d6e4df;border-radius:12px;margin:9px 0}.row{display:flex;gap:10px;align-items:center;justify-content:space-between}.name{flex:1;overflow-wrap:anywhere;font-weight:600}.action{font-size:14px;padding:8px;background:#e3f1eb;border-radius:7px}button,input{font:inherit;padding:12px;margin:5px 0;border-radius:8px;border:1px solid #b1ccc3}button{background:#143f45;color:white;border:0}input{width:100%}video,img{max-width:100%;max-height:75vh}audio{width:100%}footer{margin-top:20px;color:#47706c;font-size:13px}</style></head><body><header>LAN BRIDGE &nbsp;·&nbsp; LOCAL ONLY</header><main>"+main+"<footer>읽기 전용 · 동일한 신뢰 가능한 로컬 네트워크에서만 사용</footer></main></body></html>";
  }
  private static String login(String message){return page("연결","<h1>기기 연결</h1><div class=panel><p>"+esc(message)+"</p><form method=post action=/login><label for=c>폰에 표시된 연결 코드</label><input id=c name=code type=password autocomplete=off inputmode=numeric pattern='[0-9]{8}' maxlength=8 required><button>연결하기</button></form></div>");}
- static String reason(int code){switch(code){case 200:return "OK";case 206:return "Partial Content";case 303:return "See Other";case 400:return "Bad Request";case 403:return "Forbidden";case 404:return "Not Found";case 405:return "Method Not Allowed";case 416:return "Range Not Satisfiable";case 431:return "Request Header Fields Too Large";case 500:return "Internal Server Error";default:return "Error";}}
+ static String reason(int code){switch(code){case 200:return "OK";case 206:return "Partial Content";case 303:return "See Other";case 400:return "Bad Request";case 403:return "Forbidden";case 404:return "Not Found";case 405:return "Method Not Allowed";case 416:return "Range Not Satisfiable";case 431:return "Request Header Fields Too Large";case 500:return "Internal Server Error";case 503:return "Service Unavailable";default:return "Error";}}
  static void headers(OutputStream out,int code,String type,long len,String extra)throws IOException{
   String s="HTTP/1.1 "+code+" "+reason(code)+"\r\nContent-Type: "+type+"\r\nContent-Length: "+len+"\r\nConnection: close\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\nReferrer-Policy: same-origin\r\nContent-Security-Policy: default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; media-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'\r\n"+extra+"\r\n";
   out.write(s.getBytes(StandardCharsets.ISO_8859_1));
@@ -193,6 +200,24 @@ public final class BridgeServer implements Closeable {
      if(e!=null&&e.dir){try{apiDirectory(out,e,id,head,list);}catch(FileNotFoundException ex){html(out,404,"Folder unavailable",head,"");}catch(IOException ex){html(out,500,"Cannot read folder",head,"");}return;}
      html(out,404,"Folder unavailable",head,"");return;
     }
+    if(path.matches("/api/thumbnail/[a-f0-9]{24}")){
+     Entry e=lookup(path.substring("/api/thumbnail/".length()));
+     if(thumbnailSource==null||e==null||e.dir||!FileKind.thumbnail(false,e.name,e.mime)){html(out,404,"Thumbnail unavailable",head,"");return;}
+     if(!thumbnailSlots.tryAcquire()){html(out,503,"Thumbnail busy",head,"Retry-After: 1\r\n");return;}
+     byte[] jpeg;
+     try{
+      // Revalidate the original file's scope/read permission before decoding.
+      try(FileHandle f=store.open(e)){if(f.length()<=0){html(out,404,"Thumbnail unavailable",head,"");return;}}
+      jpeg=thumbnailSource.render(e);
+     }catch(IOException|RuntimeException ex){jpeg=null;}
+     finally{thumbnailSlots.release();}
+     if(!authorized(r.headers.get("cookie"),remote)){html(out,403,"Session expired",head,"");return;}
+     if(jpeg==null||jpeg.length<4||jpeg.length>MAX_THUMBNAIL_BYTES||
+        (jpeg[0]&255)!=255||(jpeg[1]&255)!=216||(jpeg[jpeg.length-2]&255)!=255||(jpeg[jpeg.length-1]&255)!=217){
+      html(out,404,"Thumbnail unavailable",head,"");return;
+     }
+     headers(out,200,"image/jpeg",jpeg.length,"");if(!head)out.write(jpeg);out.flush();return;
+    }
     if(path.matches("/browse/[a-f0-9]{24}")||path.matches("/view/[a-f0-9]{24}")||path.matches("/file/[a-f0-9]{24}")||path.matches("/download/[a-f0-9]{24}")){
      String[] p=path.split("/");Entry e=lookup(p[2]);if(e==null){html(out,404,"Not found",head,"");return;}
      if(p[1].equals("browse")&&e.dir){directory(out,e,head,path,pageIndex);return;}
@@ -216,7 +241,7 @@ public final class BridgeServer implements Closeable {
   boolean first=true;
   for(Entry e:children.subList(from,to)){
    if(!first)data.append(',');first=false;
-   data.append("{\"id\":").append(json(register(e,dirId))).append(",\"name\":").append(json(e.name)).append(",\"dir\":").append(e.dir).append(",\"size\":").append(e.size).append(",\"modified\":").append(e.modified).append(",\"mime\":").append(json(e.mime)).append('}');
+   data.append("{\"id\":").append(json(register(e,dirId))).append(",\"name\":").append(json(e.name)).append(",\"dir\":").append(e.dir).append(",\"size\":").append(e.size).append(",\"modified\":").append(e.modified).append(",\"mime\":").append(json(e.mime)).append(",\"thumbnail\":").append(thumbnailSource!=null&&FileKind.thumbnail(e.dir,e.name,e.mime)).append('}');
   }
   data.append("]}");byte[] body=data.toString().getBytes(StandardCharsets.UTF_8);
   headers(out,200,"application/json; charset=utf-8",body.length,"");if(!head)out.write(body);out.flush();

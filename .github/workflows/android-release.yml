@@ -41,8 +41,10 @@ jobs:
           printf '%s\n' "2cfaa0bbb2336e9ec18ed3ecea84fa2e2af607bc  $setup/bt.zip" "2c1a80dd4d9f7d0e6dd336ec603d9b5c55a6f576  $setup/platform.zip" | sha1sum -c
           unzip -q "$setup/bt.zip" -d toolchain
           unzip -q "$setup/platform.zip" -d toolchain
-      - name: Run JVM regression
-        run: ./test.sh
+      - name: Run JVM and update-gate regressions
+        run: |
+          ./test.sh
+          python3 tests/upgrade_gate.py
       - name: Build and verify the distribution APK
         shell: bash
         env:
@@ -69,6 +71,8 @@ jobs:
           sha256sum "$apk"
           echo "LANE_VERSION=$version" >> "$GITHUB_ENV"
           echo "LANE_APK=$apk" >> "$GITHUB_ENV"
+      - name: Verify increasing version over actual public predecessor
+        run: scripts/verify-upgrade-baseline.sh "$LANE_APK" "$LANE_VERSION" toolchain/android-15
       - name: Publish only a verified release
         if: inputs.publish
         shell: bash

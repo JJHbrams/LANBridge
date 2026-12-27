@@ -16,7 +16,7 @@ final class AndroidStore implements BridgeServer.Store {
   if(!AUTHORITY.equals(tree.getAuthority())||!DocumentsContract.isTreeUri(tree))throw new IllegalArgumentException("Choose a local device folder");
   this.resolver=resolver;this.tree=tree;
  }
- private Uri uri(String key){return DocumentsContract.buildDocumentUriUsingTree(tree,key);}
+ Uri uri(String key){return DocumentsContract.buildDocumentUriUsingTree(tree,key);}
  private static final String[] FIELDS={Document.COLUMN_DOCUMENT_ID,Document.COLUMN_DISPLAY_NAME,Document.COLUMN_MIME_TYPE,Document.COLUMN_SIZE,Document.COLUMN_LAST_MODIFIED};
  private static BridgeServer.Entry row(Cursor c){
   String mime=c.getString(2);
@@ -37,8 +37,14 @@ final class AndroidStore implements BridgeServer.Store {
   }catch(SecurityException ex){throw new FileNotFoundException("Folder permission revoked");}
   return result;
  }
- public BridgeServer.FileHandle open(BridgeServer.Entry e)throws IOException{
+ ParcelFileDescriptor descriptor(BridgeServer.Entry e)throws IOException{
+  if(e.dir)throw new FileNotFoundException();
   ParcelFileDescriptor fd=resolver.openFileDescriptor(uri(e.key),"r");
+  if(fd==null)throw new FileNotFoundException();return fd;
+ }
+ ContentResolver resolver(){return resolver;}
+ public BridgeServer.FileHandle open(BridgeServer.Entry e)throws IOException{
+  ParcelFileDescriptor fd=descriptor(e);
   if(fd==null)throw new FileNotFoundException();
   final long size=fd.getStatSize();
   final FileInputStream stream=new ParcelFileDescriptor.AutoCloseInputStream(fd);

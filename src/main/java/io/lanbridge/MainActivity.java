@@ -39,9 +39,9 @@ public class MainActivity extends Activity {
   LinearLayout.LayoutParams x=new LinearLayout.LayoutParams(-1,-2);x.topMargin=dp(top);p.addView(v,x);
  }
  private android.graphics.drawable.GradientDrawable bg(int color,int radius){android.graphics.drawable.GradientDrawable d=new android.graphics.drawable.GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;}
- private Button button(String text){Button b=new Button(this);b.setAllCaps(false);b.setText(text);b.setTextSize(14);b.setTextColor(ink);b.setBackground(bg(0xFFE8EEF8,12));b.setPadding(dp(12),dp(10),dp(12),dp(10));return b;}
- private void primary(Button b){b.setBackground(bg(accent,12));b.setTextColor(Color.WHITE);}
- private void tabStyle(Button b,boolean selected){b.setBackground(bg(selected?accent:panel,12));b.setTextColor(selected?Color.WHITE:ink);}
+ private Button button(String text){Button b=new Button(this);b.setAllCaps(false);b.setText(text);b.setTextSize(14);UiChrome.button(b,UiChrome.SOFT,ink,10);b.setPadding(dp(12),dp(10),dp(12),dp(10));b.setMinimumHeight(dp(44));return b;}
+ private void primary(Button b){UiChrome.button(b,accent,Color.WHITE,10);b.setMinimumHeight(dp(44));}
+ private void tabStyle(Button b,boolean selected){UiChrome.button(b,selected?panel:Color.TRANSPARENT,selected?accent:muted,10);b.setSelected(selected);b.setTypeface(null,selected?1:0);b.setPadding(dp(4),0,dp(4),0);}
  private LinearLayout vertical(){LinearLayout p=new LinearLayout(this);p.setOrientation(LinearLayout.VERTICAL);return p;}
  private LinearLayout card(){
   LinearLayout p=vertical();p.setPadding(dp(16),dp(16),dp(16),dp(16));
@@ -55,9 +55,9 @@ public class MainActivity extends Activity {
   root.setOnApplyWindowInsetsListener((v,insets)->{android.graphics.Insets i=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());v.setPadding(dp(20)+i.left,dp(16)+i.top,dp(20)+i.right,dp(22)+i.bottom);return insets;});
   scroll.addView(root);setContentView(scroll);
   add(root,label("LANE",30,true),0);TextView caption=label("개인 네트워크 · 읽기 전용",15,false);caption.setTextColor(muted);add(root,caption,2);
-  LinearLayout tabs=new LinearLayout(this);tabs.setOrientation(LinearLayout.HORIZONTAL);
-  shareTab=button("공유");clientTab=button("기기");filesTab=button("파일");settingsTab=button("설정");tabs.addView(filesTab,new LinearLayout.LayoutParams(0,dp(48),1));
-  tabs.addView(shareTab,new LinearLayout.LayoutParams(0,dp(48),1));LinearLayout.LayoutParams tabMiddle=new LinearLayout.LayoutParams(0,dp(48),1);tabMiddle.leftMargin=dp(6);tabMiddle.rightMargin=dp(6);tabs.addView(clientTab,tabMiddle);tabs.addView(settingsTab,new LinearLayout.LayoutParams(0,dp(48),1));add(root,tabs,12);
+  LinearLayout tabs=new LinearLayout(this);tabs.setOrientation(LinearLayout.HORIZONTAL);tabs.setBackground(bg(UiChrome.SOFT,14));tabs.setPadding(dp(4),dp(4),dp(4),dp(4));
+  shareTab=button("공유");clientTab=button("기기");filesTab=button("파일");settingsTab=button("설정");
+  for(Button tab:new Button[]{filesTab,shareTab,clientTab,settingsTab}){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(44),1);p.leftMargin=dp(1);p.rightMargin=dp(1);tabs.addView(tab,p);}add(root,tabs,12);
   filesPanel=vertical();add(root,filesPanel,6);sharePanel=vertical();add(root,sharePanel,6);clientPanel=vertical();add(root,clientPanel,6);settingsPanel=vertical();add(root,settingsPanel,6);
   // Always show the code above all settings while the server is running.
   LinearLayout s=card();add(sharePanel,s,6);add(s,label("내 기기 공유",22,true),0);
@@ -93,7 +93,7 @@ public class MainActivity extends Activity {
   discoveryStatus=label("다른 기기에서 공유를 시작하세요.",14,false);add(cc,discoveryStatus,8);
   peers=vertical();add(cc,peers,8);Button scan=button("주변 서버 다시 검색");add(cc,scan,6);scan.setOnClickListener(v->discovery.start());
   LinearLayout mc=card();add(clientPanel,mc,12);add(mc,label("IP 주소 직접 입력",18,true),0);
-  manualIp=new EditText(this);manualIp.setSingleLine(true);manualIp.setHint("예: 192.168.0.12");manualIp.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI);add(mc,manualIp,8);
+  manualIp=new EditText(this);manualIp.setSingleLine(true);manualIp.setHint("예: 192.168.0.12");manualIp.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI);UiChrome.input(manualIp,ink,muted);add(mc,manualIp,8);
   Button connect=button("접속");primary(connect);add(mc,connect,6);connect.setOnClickListener(v->{
    String value=manualIp.getText().toString().trim();if(value.startsWith("http://"))value=value.substring(7);if(value.endsWith("/"))value=value.substring(0,value.length()-1);if(value.endsWith(":8765"))value=value.substring(0,value.length()-5);
    InetAddress ip=Discovery.parseIpv4(value);if(!Discovery.local(ip)){Toast.makeText(this,"같은 네트워크의 올바른 IPv4 주소를 입력하세요.",Toast.LENGTH_LONG).show();return;}

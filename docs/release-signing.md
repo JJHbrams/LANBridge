@@ -10,7 +10,7 @@ Codex, Dot, local CLI, IDE and other development sessions use the same repositor
 
 1. Commit tested code, increase Android versionCode/versionName as needed, and add version-specific release notes under `docs/releases/v<version>.md`.
 2. Review/merge to main. Only main can access the restricted `lane-release` GitHub Actions environment, which stores the encrypted signing inputs as secrets.
-3. Manually run **LANE Android release** on main with Publish unchecked for a verification build. The job checks the SDK, JVM regression, existing keystore certificate, package/version and signed APK certificate; it prints the APK digest but no secret.
+3. Manually run **LANE Android release** on main with Publish unchecked for a verification build. The job checks the SDK, JVM/upgrade regressions, existing keystore certificate, package/version and signed APK certificate; it downloads and verifies the actual previous public APK and requires both a higher semantic version and Android versionCode. It prints the APK digest but no secret.
 4. Run again with Publish selected only when release is authorized. The exact version and tag are derived from the manifest. The verified APK is uploaded as a draft; the uploaded digest is checked before publication. No existing tag or release is overwritten.
 5. Check anonymous release discovery, download and APK signer. For later versions test an actual previously distributed APK signed by this pinned identity → candidate, including saved peers and folder state. Physical-device and updater installation behavior require separate verification.
 

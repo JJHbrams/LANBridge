@@ -33,8 +33,56 @@ async function get(id,p=0,kind='all',q='',s='name',o='asc'){
 }
 function notify(message,visible=true){$('notice').textContent=message;$('notice').hidden=!visible}
 function formatSize(n){if(n<0)return '—';if(n<1024)return n+' B';if(n<1024**2)return(n/1024).toFixed(1)+' KB';if(n<1024**3)return(n/1024**2).toFixed(1)+' MB';return(n/1024**3).toFixed(2)+' GB'}
-function type(i){if(i.dir)return '폴더';if(i.mime?.startsWith('video'))return '동영상';if(i.mime?.startsWith('image'))return '이미지';if(i.mime?.startsWith('audio'))return '오디오';const ext=i.name.split('.').pop();return ext!==i.name?ext.toUpperCase():'파일'}
-function kind(i){if(i.dir)return'folder';if(i.mime?.startsWith('video'))return'video';if(i.mime?.startsWith('image'))return'image';if(i.mime?.startsWith('audio'))return'audio';return'doc'}
+function type(i){if(i.dir)return '폴더';const k=kind(i);if(k==='video')return '동영상';if(k==='image')return '이미지';if(k==='audio')return '오디오';const ext=i.name.split('.').pop();return ext!==i.name?ext.toUpperCase():'파일'}
+const FORMAT_GROUPS={pdf:['pdf'],document:['doc','docx','hwp','hwpx','odt','rtf'],sheet:['xls','xlsx','ods','csv','tsv'],slides:['ppt','pptx','odp'],archive:['zip','7z','rar','tar','gz','bz2','xz','tgz'],app:['apk','apks','xapk','apkm','exe','msi','deb','rpm'],code:['java','kt','py','js','ts','tsx','jsx','cpp','c','h','hpp','cs','go','rs','sh','json','yaml','yml','xml','html','css','sql'],text:['txt','md','log','ini','cfg']};
+const MEDIA_EXT={image:['jpg','jpeg','png','webp','gif','heic','heif','avif','bmp','tif','tiff'],video:['mp4','m4v','mkv','webm','mov','avi','3gp','ogv','mpeg','mpg','mts','m2ts'],audio:['mp3','m4a','wav','flac','ogg']};
+function ext(i){const name=String(i.name??''),p=name.lastIndexOf('.');return p<0?'':name.slice(p+1).toLowerCase()}
+function kind(i){
+ if(i.dir)return'folder';
+ const x=ext(i),mime=i.mime||'';
+ for(const k of ['image','video','audio'])if(mime.startsWith(k+'/')||MEDIA_EXT[k].includes(x))return k;
+ for(const [k,extensions] of Object.entries(FORMAT_GROUPS))if(extensions.includes(x))return k;
+ if(mime==='application/pdf')return'pdf';if(mime.includes('spreadsheet')||mime==='application/vnd.ms-excel')return'sheet';
+ if(mime.includes('presentation')||mime==='application/vnd.ms-powerpoint')return'slides';
+ if(mime.includes('wordprocessing')||mime==='application/msword'||mime.includes('hancom'))return'document';
+ return mime.startsWith('text/')?'text':'file';
+}
+function formatBadge(k,i){const x=ext(i).toUpperCase();return /^[A-Z0-9]{1,5}$/.test(x)?x:({pdf:'PDF',document:'DOC',sheet:'XLS',slides:'PPT',archive:'ZIP',app:'APP',code:'CODE',text:'TXT'}[k]||'FILE')}
+function fileMark(i){
+ const k=kind(i),media=['image','video','audio'].includes(k);
+ return '<span class="file-icon '+k+(i.thumbnail&&!mock?' has-thumb':'')+'" aria-hidden="true">'+(media||k==='folder'?icon(k):'<svg viewBox="0 0 48 48" class="format-mark" aria-hidden="true"><path d="M12 7h15l10 10v19a4 4 0 0 1-4 4H16a4 4 0 0 1-4-4z" fill="#fff" stroke="currentColor" stroke-width="1.5"/><path d="M27 7v10h10" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="5" y="24" width="38" height="15" rx="3" fill="currentColor"/><text x="24" y="34.6" text-anchor="middle" font-size="'+(formatBadge(k,i).length>4?'8.3':'10')+'" font-weight="750" fill="#fff">'+e(formatBadge(k,i))+'</text></svg>')+'</span>';
+}
+let thumbObserver=null,thumbQueue=[],thumbRunning=0,thumbEpoch=0;
+function beginThumbnails(){
+ if(thumbObserver)thumbObserver.disconnect();thumbQueue=[];thumbEpoch++;
+ if(mock)return;
+ const observerEpoch=thumbEpoch;
+ thumbObserver=new IntersectionObserver(entries=>{
+  for(const entry of entries){if(!entry.isIntersecting)continue;thumbObserver.unobserve(entry.target);if(entry.target.isConnected)thumbQueue.push({mark:entry.target,epoch:observerEpoch,tries:0})}
+  pumpThumbnails();
+ },{root:$('files'),rootMargin:'40px'});
+}
+function pumpThumbnails(){
+ while(thumbRunning<2&&thumbQueue.length){
+  const job=thumbQueue.shift(),mark=job.mark;
+  if(job.epoch!==thumbEpoch||!mark.isConnected)continue;
+  const id=mark.dataset.thumbId;
+  if(!/^[a-f0-9]{24}$/.test(id))continue;
+  thumbRunning++;
+  const img=new Image();img.alt='';img.decoding='async';
+  img.onload=()=>{
+   if(job.epoch===thumbEpoch&&mark.isConnected){
+    mark.replaceChildren(img);
+    mark.classList.add('thumbnail-ready');
+    if(mark.classList.contains('video')){const play=document.createElement('span');play.className='video-indicator';play.textContent='▶';mark.append(play)}
+   }
+   thumbRunning--;pumpThumbnails();
+  };
+  img.onerror=()=>{thumbRunning--;if(job.tries<1&&job.epoch===thumbEpoch&&mark.isConnected){job.tries++;setTimeout(()=>{if(job.epoch===thumbEpoch&&mark.isConnected){thumbQueue.push(job);pumpThumbnails()}},700)}pumpThumbnails()};
+  img.src='/api/thumbnail/'+id;
+ }
+}
+function observeThumbnail(row,i){if(!i.thumbnail||mock||!['image','video'].includes(kind(i))||!thumbObserver)return;const mark=row.querySelector('.file-icon');mark.dataset.thumbId=i.id;thumbObserver.observe(mark)}
 function date(n){return n>0?new Intl.DateTimeFormat('ko-KR',{year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(n)):'—'}
 function hideContext(){document.querySelector('.context')?.remove()}
 function store(){memo.set(currentDevice,{hist:[...hist],cursor,expanded:new Set(expanded),page,mode,sort,order,filter});}
@@ -64,14 +112,14 @@ async function populateTree(id){if(treeData.has(id)||treePending.has(id))return;
 function makeTree(id,name,level=0){const ancestors=new Set((folder?.ancestors||[]).map(a=>a.id));const open=expanded.has(id);const info=treeData.get(id);const row=document.createElement('div');row.className='tree-row'+(folder?.id===id?' selected':ancestors.has(id)?' ancestor':'');row.style.paddingLeft=(level*15)+'px';row.innerHTML='<button class="tree-toggle" aria-label="'+(open?'접기 ':'펼치기 ')+e(name)+'" aria-expanded="'+open+'">'+icon(open?'down':'chev')+'</button><button class="tree-name" data-tree-id="'+e(id)+'">'+icon('folder')+'<span>'+e(name)+'</span></button>';row.querySelector('.tree-toggle').onclick=()=>{open?expanded.delete(id):expanded.add(id);if(!open){if(treeData.get(id)?.error)treeData.delete(id);populateTree(id);}renderTree();store()};row.querySelector('.tree-name').onclick=()=>{navigate(id);if(narrow())closeTree()};const outer=document.createElement('div');outer.append(row);
  if(open){if(info){info.entries.forEach(item=>outer.append(makeTree(item.id,item.name,level+1)));if(info.error){const msg=document.createElement('div');msg.className='subtle';msg.textContent='다시 펼쳐 재시도';outer.append(msg)}}else{populateTree(id)}}return outer}
 function renderTree(){const holder=$('tree');holder.replaceChildren(makeTree('root',folder?.ancestors?.[0]?.name||'공용 저장소'));}
-function renderFiles(items){const el=$('files');el.className='files '+mode;$('table-head').hidden=mode==='grid';el.innerHTML='';
+function renderFiles(items){const el=$('files');el.className='files '+mode;$('table-head').hidden=mode==='grid';el.innerHTML='';beginThumbnails();
  if(!items.length){el.innerHTML='<div class="empty">'+(filter?'검색 결과가 없습니다.':'이 폴더가 비어 있습니다.')+'</div>';return}
- for(const item of items){const row=document.createElement('div');row.className='file-row';row.setAttribute('tabindex','0');row.dataset.id=item.id;const metadata=item.dir?'폴더':type(item)+' · '+formatSize(item.size);row.innerHTML='<div class="file-name"><span class="file-icon '+kind(item)+'">'+icon(kind(item))+'</span><div class="mobile-name"><span class="name-text">'+e(item.name)+'</span><small class="mobile-meta">'+e(metadata)+'</small></div></div><span class="metadata">'+e(date(item.modified))+'</span><span class="metadata kind">'+e(type(item))+'</span><span class="metadata">'+e(formatSize(item.size))+'</span><button class="icon-btn dots" aria-label="'+e(item.name)+' 옵션" title="파일 옵션">'+icon('dots')+'</button>';row.onclick=()=>{if(item.dir){navigate(item.id)}else{selected=item;el.querySelectorAll('.file-row').forEach(r=>r.classList.toggle('selected',r===row));renderDetails();if(narrow())showFile(item);}};row.ondblclick=()=>{if(!item.dir)showFile(item)};row.onkeydown=event=>{if(event.key==='Enter'){event.preventDefault();item.dir?navigate(item.id):showFile(item)}};row.querySelector('.dots').onclick=event=>{event.stopPropagation();showContext(item,event.currentTarget)};el.append(row)}
+ for(const item of items){const row=document.createElement('div');row.className='file-row';row.setAttribute('tabindex','0');row.dataset.id=item.id;const metadata=item.dir?'폴더':type(item)+' · '+formatSize(item.size);row.innerHTML='<div class="file-name">'+fileMark(item)+'<div class="mobile-name"><span class="name-text">'+e(item.name)+'</span><small class="mobile-meta">'+e(metadata)+'</small></div></div><span class="metadata">'+e(date(item.modified))+'</span><span class="metadata kind">'+e(type(item))+'</span><span class="metadata">'+e(formatSize(item.size))+'</span><button class="icon-btn dots" aria-label="'+e(item.name)+' 옵션" title="파일 옵션">'+icon('dots')+'</button>';row.onclick=()=>{if(item.dir){navigate(item.id)}else{selected=item;el.querySelectorAll('.file-row').forEach(r=>r.classList.toggle('selected',r===row));renderDetails();if(narrow())showFile(item);}};row.ondblclick=()=>{if(!item.dir)showFile(item)};row.onkeydown=event=>{if(event.key==='Enter'){event.preventDefault();item.dir?navigate(item.id):showFile(item)}};row.querySelector('.dots').onclick=event=>{event.stopPropagation();showContext(item,event.currentTarget)};el.append(row);observeThumbnail(row,item)}
 }
 function renderPagination(){const p=$('pagination');p.hidden=(folder?.pages||1)<=1;p.innerHTML='<button id="prev-page">이전</button><span>'+((folder?.page||0)+1)+' / '+(folder?.pages||1)+'</span><button id="next-page">다음</button>';$('prev-page').disabled=page<=0;$('next-page').disabled=page+1>=folder.pages;$('prev-page').onclick=()=>navigate(hist[cursor],'refresh',page-1);$('next-page').onclick=()=>navigate(hist[cursor],'refresh',page+1)}
 function fileUrl(i,download=false){return(download?'/download/':'/file/')+encodeURIComponent(i.id)}
 function downloadItem(i){if(mock){notify('시안: '+i.name+' 다운로드 대기열에 추가됨');return}location.href=fileUrl(i,true)}
-function renderDetails(){const d=$('details');d.hidden=!detailsOpen; if(!detailsOpen)return;if(!selected){d.innerHTML='<h3>파일 정보</h3><p class="subtle">목록에서 파일을 선택하면 세부 정보가 표시됩니다.</p>';return}d.innerHTML='<span class="file-icon '+kind(selected)+'">'+icon(kind(selected))+'</span><h3>'+e(selected.name)+'</h3><dl><dt>형식</dt><dd>'+e(type(selected))+'</dd><dt>크기</dt><dd>'+formatSize(selected.size)+'</dd><dt>수정일</dt><dd>'+date(selected.modified)+'</dd></dl><button class="action primary" id="details-open">열기</button><button class="action" id="details-save">다운로드</button>';$('details-open').onclick=()=>showFile(selected);$('details-save').onclick=()=>downloadItem(selected)}
+function renderDetails(){const d=$('details');d.hidden=!detailsOpen; if(!detailsOpen)return;if(!selected){d.innerHTML='<h3>파일 정보</h3><p class="subtle">목록에서 파일을 선택하면 세부 정보가 표시됩니다.</p>';return}d.innerHTML=fileMark(selected)+'<h3>'+e(selected.name)+'</h3><dl><dt>형식</dt><dd>'+e(type(selected))+'</dd><dt>크기</dt><dd>'+formatSize(selected.size)+'</dd><dt>수정일</dt><dd>'+date(selected.modified)+'</dd></dl><button class="action primary" id="details-open">열기</button><button class="action" id="details-save">다운로드</button>';$('details-open').onclick=()=>showFile(selected);$('details-save').onclick=()=>downloadItem(selected)}
 function showContext(item,target){hideContext();const box=document.createElement('div');box.className='context';box.innerHTML=item.dir?'<button data-act="open">폴더 열기</button>':'<button data-act="open">열기 / 미리보기</button><button data-act="download">다운로드</button><button data-act="details">상세 정보</button>';document.body.append(box);const r=target.getBoundingClientRect();box.style.left=Math.max(6,Math.min(r.left,innerWidth-box.offsetWidth-6))+'px';box.style.top=Math.max(6,Math.min(r.bottom,innerHeight-box.offsetHeight-6))+'px';box.querySelectorAll('button').forEach(b=>b.onclick=()=>{hideContext();if(b.dataset.act==='open')item.dir?navigate(item.id):showFile(item);if(b.dataset.act==='download')downloadItem(item);if(b.dataset.act==='details'){selected=item;detailsOpen=true;renderDetails();syncToolbar()}})}
 function showFile(i){const m=$('modal-content');m.innerHTML='<h2>'+e(i.name)+'</h2><p class="subtle">'+e(type(i))+' · '+e(formatSize(i.size))+'</p>';if(mock){m.innerHTML+='<p class="notice">시안용 데이터입니다. 실제 앱에서는 Android 호환 앱 또는 브라우저 미리보기로 열립니다.</p>'}else if(i.mime?.startsWith('video'))m.innerHTML+='<video controls playsinline preload="metadata" src="'+fileUrl(i)+'"></video>';else if(i.mime?.startsWith('audio'))m.innerHTML+='<audio controls preload="metadata" src="'+fileUrl(i)+'"></audio>';else if(i.mime?.startsWith('image')&&/^(image\/(png|jpeg|gif|webp))$/.test(i.mime))m.innerHTML+='<img alt="이미지 미리보기" src="'+fileUrl(i)+'">';else m.innerHTML+='<p>이 파일 형식은 브라우저 직접 미리보기를 지원하지 않을 수 있습니다. 다운로드하여 PC 앱에서 열 수 있습니다.</p>';m.innerHTML+='<button class="action primary" id="modal-save">다운로드</button>';$('modal-save').onclick=()=>downloadItem(i);$('modal').hidden=false}
 function closeModal(){ $('modal-content').replaceChildren();$('modal').hidden=true }

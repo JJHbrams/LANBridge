@@ -43,7 +43,7 @@ public class ShareService extends Service {
     for(Networks.Address a:Networks.list())if(a.ip.getHostAddress().equals(host)){selected=a;break;}
     if(selected==null)throw new IOException("Wi-Fi 또는 핫스팟 연결을 확인하세요.");
     BridgeServer.Store store=tree==null?AndroidVolumes.open(this):new AndroidStore(getContentResolver(),Uri.parse(tree));store.root();
-    BridgeServer created=new BridgeServer(store,selected.ip,selected.prefix,8765,name->{try(InputStream in=getAssets().open("explorer/"+name)){ByteArrayOutputStream out=new ByteArrayOutputStream();byte[] b=new byte[8192];int k;while((k=in.read(b))!=-1)out.write(b,0,k);return out.toByteArray();}});
+    BridgeServer created=new BridgeServer(store,selected.ip,selected.prefix,8765,name->{try(InputStream in=getAssets().open("explorer/"+name)){ByteArrayOutputStream out=new ByteArrayOutputStream();byte[] b=new byte[8192];int k;while((k=in.read(b))!=-1)out.write(b,0,k);return out.toByteArray();}},new AndroidThumbnail(store));
     synchronized(lock){if(g!=generation){created.close();return;}server=created;url=created.url();code=created.token();status="공유 중";advertiser.start(selected.ip.getHostAddress(),8765);notifyState(url);}
     while(g==generation&&!created.isClosed()){
      Thread.sleep(2000);boolean present=false;

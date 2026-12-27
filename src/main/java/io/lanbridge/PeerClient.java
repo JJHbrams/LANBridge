@@ -8,10 +8,10 @@ import org.json.*;
 /** Native read-only LAN client. No WebView, no external navigator, no proxy or redirects. */
 final class PeerClient {
  static final class Item{
-  final String id,name,mime;final long size,modified;final boolean directory;
+  final String id,name,mime;final long size,modified;final boolean directory,thumbnail;
   Item(JSONObject o)throws JSONException{
    id=o.getString("id");if(!id.matches("[a-f0-9]{24}"))throw new JSONException("Invalid file ID");
-   name=o.getString("name");mime=o.optString("mime","application/octet-stream");size=o.optLong("size",-1);directory=o.getBoolean("dir");modified=o.optLong("modified",0);
+   name=o.getString("name");mime=o.optString("mime","application/octet-stream");size=o.optLong("size",-1);directory=o.getBoolean("dir");modified=o.optLong("modified",0);thumbnail=o.optBoolean("thumbnail",false);
   }
  }
  static final class Crumb{final String id,name;Crumb(JSONObject o)throws JSONException{id=normalize(o.getString("id"));name=o.getString("name");}}
@@ -89,6 +89,20 @@ final class PeerClient {
    int code=c.getResponseCode();if(code==403)throw new AuthExpired();
    if(code!=206||!RangeCache.validRange(c.getHeaderField("Content-Range"),offset,amount,total)||c.getContentLengthLong()!=amount)throw new IOException("서버 파일 구간 응답 불일치");
    byte[] buffer=new byte[amount];try(DataInputStream in=new DataInputStream(c.getInputStream())){in.readFully(buffer);if(in.read()!=-1)throw new IOException("파일 구간 크기 불일치");}return buffer;
+  }finally{c.disconnect();}
+ }
+ byte[] thumbnail(Item item)throws IOException{
+  if(item.directory||!item.thumbnail)return null;
+  HttpURLConnection c=connection("/api/thumbnail/"+valid(item.id),true);
+  c.setConnectTimeout(4000);c.setReadTimeout(8000);
+  try{
+   int status=c.getResponseCode();
+   if(status==404||status==403)return null;
+   if(status!=200)throw new IOException("Thumbnail unavailable");
+   long n=c.getContentLengthLong();
+   if(!"image/jpeg".equalsIgnoreCase(c.getContentType())||n<4||n>BridgeServer.MAX_THUMBNAIL_BYTES)return null;
+   byte[] bytes=new byte[(int)n];try(DataInputStream in=new DataInputStream(c.getInputStream())){in.readFully(bytes);if(in.read()!=-1)return null;}
+   return bytes;
   }finally{c.disconnect();}
  }
  String fileUrl(Item item){return base+"/file/"+valid(item.id);}
