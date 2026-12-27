@@ -92,7 +92,7 @@ public class ClientActivity extends Activity {
  }
  private boolean wide(){return getResources().getConfiguration().screenWidthDp>=700;}
  private void render(PeerClient.Page page){
-  boolean changed=last==null||!page.id.equals(last.id);last=page;connected=true;media=false;body.removeAllViews();title.setText(peerName);subtitle.setText("● 연결됨 · "+peer.host());setBusy(false,"");
+  thumbnails.cancelPending();boolean changed=last==null||!page.id.equals(last.id);last=page;connected=true;media=false;body.removeAllViews();title.setText(peerName);subtitle.setText("● 연결됨 · "+peer.host());setBusy(false,"");
   ws.page=page.page;if(changed)for(PeerClient.Crumb c:page.ancestors)ws.expanded.add(c.id);WorkspaceState.save(peer.host(),peer.sessionCookie(),ws);
   LinearLayout tools=new LinearLayout(this);tools.setBackground(shape(UiChrome.SOFT,10));tools.setPadding(dp(3),0,dp(3),0);
   Button treeTool=tool(tools,"☰","폴더 트리",()->{if(wide())ws.tree=!ws.tree;else drawer=!drawer;render(last);},true);if(wide()?ws.tree:drawer)UiChrome.button(treeTool,UiChrome.SELECTED,accent,8);

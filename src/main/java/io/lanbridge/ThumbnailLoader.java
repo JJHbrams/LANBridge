@@ -69,6 +69,7 @@ final class ThumbnailLoader implements AutoCloseable {
    });
   });}catch(RejectedExecutionException full){pending.remove(key);}
  }
- void reset(){revision++;pending.clear();pool.getQueue().clear();cache.evictAll();failed.evictAll();}
+ void cancelPending(){revision++;pending.clear();pool.getQueue().clear();}
+ void reset(){cancelPending();cache.evictAll();failed.evictAll();}
  public void close(){closed=true;reset();pool.shutdownNow();}
 }
