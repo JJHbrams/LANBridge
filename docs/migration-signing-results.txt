@@ -28,3 +28,20 @@ Verification:
   publication and anonymous verification must be confirmed separately.
 
 No private signing material or secret values in this record.
+
+Published release verification:
+- Verification-only CI: https://github.com/JJHbrams/LANBridge/actions/runs/52041693150
+  (success; 85 JVM checks and matching production certificate).
+- Publication CI: https://github.com/JJHbrams/LANBridge/actions/runs/52041807532
+  (success, including draft upload digest verification and publication).
+- Exact source: 390b3e86229652d5757fe8a88be35b104003d233.
+- Public, non-draft, non-prerelease: https://github.com/JJHbrams/LANBridge/releases/tag/v0.2.0
+- Anonymous latest-release API confirmed correct tag and uploaded asset
+  LANBridge-0.2.0.apk (197727 bytes); independently downloaded and matched
+  SHA-256 5bc86e170d92f123ef9a4e0986ff7ef7904e99a8d5632c03390decf65d5dc1e9.
+- Official apksigner verified one signer and the pinned certificate.
+- All 15 ZIP payload entries identical to independently built local release APK.
+- Application package io.lanbridge, versionCode 6, versionName 0.2.0.
+- Actual physical-device tests and in-app upgrade from this new signing
+  identity remain future validation. The first 0.1.x to 0.2.0 migration is
+  a reinstall, not an in-place update.
