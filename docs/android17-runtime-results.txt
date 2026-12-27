@@ -1,0 +1,38 @@
+LANE Android 17 / API 37 regression, 2026-12-27 KST
+
+Environment: official AOSP default x86_64 system image android-37.0 r06,
+Android Emulator 37.4.5, JDK 21, Android platform 36 and Build Tools 35.0.0.
+SDK archives checked against the official repository checksums.
+Cloud host lacks hardware virtualization; TCG CPU emulation.
+Application remained version 0.2.0, package io.lanbridge,
+versionCode 6, minSdk 30, targetSdk 36. Disposable test signer only.
+
+Attempt 1: Android 17/API 37 (userdebug, ranchu) booted in 944 s.
+  APK install: Success.
+  Instrumentation install: Android package service broke (Broken pipe /
+  Can't find service: package). No app behavior test in this attempt.
+Attempt 2: warm boot in 544 s.
+  App install: Success.
+  Instrumentation install: Success (non-incremental, non-streaming).
+  Actual targetSdk=36 confirmed in package manager.
+  Emulator Wi-Fi enabled but not connected; direct fixture TCP unreachable.
+  Even with test-only ADB reverse / endpoint route, production local-address
+  validation rejected synthetic host (no local network interface).
+  Sharing test: all-files grant and synthetic fixture directory passed;
+  local network interface prerequisite failed.
+Attempt 3: warm boot in 328 s, explicit AndroidWifi connection.
+  Wi-Fi associated, but reported IP=null; no IPv4 route.
+  Direct fixture TCP: Network is unreachable.
+  Resize instrumentation refused host under unchanged production local-address
+  validation. No authenticated workspace or fold/resize transition verified.
+  Sharing grant passed; synthetic directory creation assertion failed before
+  service start; cause not established.
+  Fixture-only route and display overrides reverted, emulator shut down.
+
+Prepared ResizeCheck with real display size changes, session/folder/history/tree
+assertions, and explicit IPv4 prerequisite. Updated instrumentation compiles and
+signs successfully with disposable certificate. This is NOT a passing resize or
+sharing runtime test. A usable virtual or real LAN is needed for the next run.
+No physical devices accessed, no production permissions relaxed, no release
+signing material generated, no distribution APK published. Earlier API 36
+runtime and real Chromium results are separate and unchanged.

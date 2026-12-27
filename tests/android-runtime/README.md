@@ -48,3 +48,17 @@ adb shell am instrument -w io.lanbridge.runtimecheck/io.lanbridge.ShareCheck
 ```
 
 NavigationCheck drives production View click listeners and saves actual app-view captures of synthetic files to the disposable emulator Download folder. ShareCheck starts the production foreground service, authenticates over HTTP against its own local interface, checks the exact content of a temporary synthetic file and stops the service. Reader success is reported by its log tag; an instrumentation activity launch alone is not evidence of a successful read. Physical Wi-Fi discovery/hotspot, external physical devices, real codec apps, and touch/rotation interactions are separate checks.
+
+### Live resize regression (Android 17 / API 37, target SDK 36)
+
+The dedicated instrumentation class `ResizeCheck` exercises a real Android window-manager display size change in one live authenticated workspace, including activity recreation if Android performs it. It runs only on an explicitly marked **disposable** ranchu/goldfish emulator. It does not emulate a physical Fold5 hinge or certify Samsung firmware.
+
+Before running, connect the emulator to its synthetic AndroidWifi network, verify that it has a usable IPv4 address on the subnet of the synthetic host, and start the fixture described above. Association alone is not sufficient: verify `adb shell ip -4 addr show wlan0` and a reachable fixture. ADB reverse alone cannot satisfy production local-subnet validation. If required, apply and later revert the fixture-only route in the previous section, without changing the production app.
+
+```sh
+adb shell am instrument -w -e disposable 1 -e pin <fixture-pin> io.lanbridge.runtimecheck/io.lanbridge.ResizeCheck
+```
+
+The test navigates Fixture → Movies → Travel → Back, then changes the actual display from narrow to expanded and back, checking the current folder, enabled Forward action, side tree/drawer mode and unchanged session cookie before traversing Forward. It resets display overrides at exit. Do not run on a personal phone, tablet or a non-disposable emulator.
+
+The API 37 run so far verified installation but could not start the authenticated navigation sequence because the virtual Wi-Fi lacked a usable IPv4 address. The updated test now reports this prerequisite explicitly, and compiles with the official SDK. See [Android 17 attempt results](../../docs/android17-runtime-results.txt).

@@ -1,6 +1,6 @@
 # LANE 0.2.0 verification
 
-**Release gate: emulator functional checks passed; distribution-signing continuity and real-device validation are pending.** No physical Galaxy Fold, Galaxy Tab, Windows or SteamOS device was tested. The APK has not been published as a release.
+**Release gate: API 36 emulator functional checks passed; distribution-signing continuity and real-device validation are pending.** No physical Galaxy Fold, Galaxy Tab, Windows or SteamOS device was tested. The APK has not been published as a release.
 
 ## Results (2026-12-27)
 
@@ -19,6 +19,12 @@
 ## Distribution signer gate (additional check)
 
 The actual public 0.1.3 APK and privately supplied 0.1.4 APK were both re-verified with Android Build Tools 35.0.0. They have the same single certificate fingerprint. The release-only gate now rejects missing or mismatching keys and only exposes a release artifact after verification. See [release signing and verification](release-signing.md). This does not recover the private key or prove an upgrade from a distributed APK.
+
+## Android 17 / API 37 compatibility attempt
+
+Official Samsung reference firmware for the [Korean Galaxy Z Fold5](https://doc.samsungmobile.com/SM-F946N/027119230818/kor.html) is Android 17; [Galaxy Tab S8 Ultra](https://doc.samsungmobile.com/SM-X906N/021904220311/kor.html) reference firmware is Android 16. Actual owner-device versions are unverified. An AOSP Android 17/API 37 emulator booted and installed the unchanged target-SDK-36 app and instrumentation. An authenticated live resize and host-sharing regression was attempted, but the virtual Wi-Fi did not acquire an IPv4 address, and production local-network validation refused the fixture. The new resize regression compiles; the transition and sharing remain **unverified on API 37**. See [attempt results](android17-runtime-results.txt) and the [test instructions](../tests/android-runtime/README.md).
+
+The app retains target SDK 36. [Android local network permission documentation](https://developer.android.com/privacy-and-security/local-network-permission) distinguishes OS version from target SDK: Android 17 enforcement of the new permission applies to apps targeting 37+, not target-36 apps with INTERNET. This does not establish physical network or player compatibility.
 
 ## Runtime defect found and fixed
 

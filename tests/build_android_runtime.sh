@@ -8,6 +8,10 @@ cd "$(dirname "$0")/.."
 SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-$HOME/Android/Sdk}}"
 BT="$SDK/build-tools/35.0.0"
 PLATFORM="$SDK/platforms/android-36/android.jar"
+if [ -d toolchain/android-36 ] && [ -d toolchain/android-15 ]; then
+ BT=toolchain/android-15
+ PLATFORM=toolchain/android-36/android.jar
+fi
 JAVA="${JAVA_HOME:+$JAVA_HOME/bin/}java"
 [ -d build/classes ] || { echo "Build the test app first"; exit 1; }
 build_one() {
@@ -25,4 +29,4 @@ build_one() {
  printf 'Built %s\n' "$dir/$name.apk"
 }
 build_one reader tests/android-viewer/AndroidManifest.xml tests/android-viewer/Reader.java
-build_one instrument tests/android-runtime/AndroidManifest.xml tests/android-runtime/{RuntimeCheck,ShareCheck,NavigationCheck}.java
+build_one instrument tests/android-runtime/AndroidManifest.xml tests/android-runtime/{RuntimeCheck,ShareCheck,NavigationCheck,ResizeCheck}.java

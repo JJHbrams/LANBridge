@@ -4,4 +4,5 @@
  <instrumentation android:name="io.lanbridge.RuntimeCheck" android:targetPackage="io.lanbridge" android:functionalTest="true"/>
  <instrumentation android:name="io.lanbridge.ShareCheck" android:targetPackage="io.lanbridge" android:functionalTest="true"/>
  <instrumentation android:name="io.lanbridge.NavigationCheck" android:targetPackage="io.lanbridge" android:functionalTest="true"/>
+ <instrumentation android:name="io.lanbridge.ResizeCheck" android:targetPackage="io.lanbridge" android:functionalTest="true"/>
 </manifest>
